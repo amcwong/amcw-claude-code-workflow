@@ -1,0 +1,1413 @@
+---
+title: "Week 10: Diffusion Models"
+---
+
+```{=html}
+<style>#title-block-header { display: none; }</style>
+<div class="lecture-header">
+  <h1>Week 10: Diffusion Models</h1>
+</div>
+```
+
+**Overview.** Week 7 built a **generative model**, the variational autoencoder (VAE): a model we can draw brand-new data from, trained by maximizing the ELBO. This week builds a second one, the **[diffusion model](https://en.wikipedia.org/wiki/Diffusion_model)**, the kind of model behind current text-to-image systems. A diffusion model uses two processes. The **forward process** takes an image and adds a little Gaussian noise, over and over, until nothing is left but noise; it is fixed and has nothing to learn. The **reverse process** starts from pure noise and removes a little noise at a time until an image appears; it is a neural network, and it is what we train. The training objective is the ELBO of Week 7 again, with the noisy images $x_1,\dots,x_T$ playing the role of the latent variable. Three earlier tools turn it into a simple loss: the reparameterization of a Gaussian (Week 7), the closed-form KL divergence between Gaussians (Week 7), and completing the square (Week 9). The final loss asks the network to guess which noise was added to an image. The second half of the lecture makes generation follow a label or caption (conditional generation and guidance) and compares diffusion models with the other generative models.
+
+The slides for this lecture are labelled **"Week 12"**, because the course numbers calendar weeks. As in Weeks 8 and 9, these notes number lectures in order, so this is Week 10 here. The core derivation follows Ho, Jain and Abbeel, *Denoising diffusion probabilistic models* (2020), cited on the slides.
+
+Skipped: the title slide. The example images on slides 3, 23, 28 and 29 are described in words, not reproduced. The closing summary slide is folded into @sec-summary10, and the references slide into the citations in the text.
+
+::: {.callout-note}
+**Notation used in this chapter.** A data point $x_0$ is one image, written as a vector of $d$ pixel values, $x_0\in\mathbb R^d$ (the slides do not name the length; we call it $d$). The subscript $t = 0, 1, \dots, T$ counts **steps of the chain**, not data points: $x_t$ is the image after $t$ rounds of noising, and $x_{1:T}$ is shorthand for the whole list $x_1,\dots,x_T$. The letter $q$ is used for everything fixed: the forward process, and also the data distribution $q(x_0)$. The letter $p_\theta$ is the learned reverse process with network weights $\theta$. When a Gaussian over vectors is written with a scalar variance, as in $\mathcal N(\mu, \sigma^2)$, the covariance is $\sigma^2I$: each pixel gets independent noise of variance $\sigma^2$. This week $\alpha_t$ means $1-\beta_t$, unrelated to Week 9's prior precision $\alpha$; $\sigma_t$ is a standard deviation, not the sigmoid; and $y$ is a label or caption we condition on, not a regression target. Bold symbols on the slides are written plain here, as in earlier weeks.
+:::
+
+## Generative modelling and diffusion {#sec-w10-gen}
+
+How can a model produce a new image that looks like it came from the training set but is not a copy of any training image?
+
+::: {.definition-block}
+**Definition.** A **[generative model](https://en.wikipedia.org/wiki/Generative_model)** of data $x$ is a probability distribution $p_\theta(x)$, fitted to training data, that we can **sample** from. Each sample is a new data point.
+:::
+
+The slides list the common families:
+
+- **[Variational autoencoders](https://en.wikipedia.org/wiki/Variational_autoencoder)** (Week 7, @sec-w7-vae): draw a short code $z$ from $\mathcal N(0, I)$, then decode it into an image.
+- **[Generative adversarial networks](https://en.wikipedia.org/wiki/Generative_adversarial_network)** (GANs): a generator network trained against a second network that tries to tell its output from real data. The course does not cover them.
+- **[Flow-based models](https://en.wikipedia.org/wiki/Flow-based_generative_model)**: an invertible network that turns simple noise into data. Also not covered.
+- **Diffusion models**, today's topic.
+
+The slides open with images produced by text-to-image diffusion systems (DALL·E 3 and Stable Diffusion 3), each generated from a one-sentence text prompt. We return to how a prompt steers the model in @sec-w10-cond. First we need the model that generates images with no prompt at all.
+
+A diffusion model uses **two processes**, run in opposite directions along a chain of increasingly noisy images $x_0, x_1, \dots, x_T$:
+
+1. The **forward process** starts from a real image $x_0$ and keeps adding noise. After enough steps the image is pure noise. This direction is fixed: it is a recipe we write down, not something we learn.
+2. The **reverse process** starts from pure noise and keeps **denoising** it, a little at a time, until an image appears. This direction is learned.
+
+Once the reverse process is trained, generating an image means drawing pure noise and running the reverse process to the end.
+
+```{=html}
+<div style="overflow-x:auto; margin:1.5rem 0;">
+<svg viewBox="0 0 640 300" width="100%" style="max-width:640px;display:block;margin:auto;font-family:Helvetica,'Helvetica Neue',Arial,sans-serif;" role="img" aria-label="Five small 8 by 8 pixel images in a row, at steps t = 0, 100, 250, 500 and 1000 of the forward process. At t = 0 the image is a clean white X on black. The X fades as noise is added and is invisible at t = 1000, which is pure noise. A solid arrow above the row points right, labelled forward process q, adds noise, fixed. A dashed arrow below points left, labelled reverse process p theta, removes noise, learned.">
+<text x="320" y="32" text-anchor="middle" font-size="24" font-weight="600" fill="#333">Forward and reverse processes</text>
+<defs><marker id="w10ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+<line x1="40" y1="80" x2="590" y2="80" stroke="#555" stroke-width="2" marker-end="url(#w10ah)"/>
+<text x="315" y="70" text-anchor="middle" font-size="16" fill="#333">forward process q: add noise (fixed)</text>
+<rect x="30" y="105" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="40" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="50" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="60" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="70" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="80" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="90" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="100" y="105" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="30" y="115" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="40" y="115" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="50" y="115" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="60" y="115" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="70" y="115" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="80" y="115" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="90" y="115" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="100" y="115" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="30" y="125" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="40" y="125" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="50" y="125" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="60" y="125" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="70" y="125" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="80" y="125" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="90" y="125" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="100" y="125" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="30" y="135" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="40" y="135" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="50" y="135" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="60" y="135" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="70" y="135" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="80" y="135" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="90" y="135" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="100" y="135" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="30" y="145" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="40" y="145" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="50" y="145" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="60" y="145" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="70" y="145" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="80" y="145" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="90" y="145" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="100" y="145" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="30" y="155" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="40" y="155" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="50" y="155" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="60" y="155" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="70" y="155" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="80" y="155" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="90" y="155" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="100" y="155" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="30" y="165" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="40" y="165" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="50" y="165" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="60" y="165" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="70" y="165" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="80" y="165" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="90" y="165" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="100" y="165" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="30" y="175" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="40" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="50" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="60" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="70" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="80" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="90" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="100" y="175" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="30" y="105" width="80" height="80" fill="none" stroke="#888" stroke-width="1"/>
+<text x="70.0" y="207" text-anchor="middle" font-size="16" fill="#333">t = 0</text>
+<text x="70.0" y="227" text-anchor="middle" font-size="14" fill="#555">signal 1.00</text>
+<rect x="150" y="105" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="160" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="170" y="105" width="10" height="10" fill="rgb(24,24,24)"/>
+<rect x="180" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="190" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="200" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="210" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="220" y="105" width="10" height="10" fill="rgb(239,239,239)"/>
+<rect x="150" y="115" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="160" y="115" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="170" y="115" width="10" height="10" fill="rgb(16,16,16)"/>
+<rect x="180" y="115" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="190" y="115" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="200" y="115" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="210" y="115" width="10" height="10" fill="rgb(205,205,205)"/>
+<rect x="220" y="115" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="150" y="125" width="10" height="10" fill="rgb(26,26,26)"/>
+<rect x="160" y="125" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="170" y="125" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="180" y="125" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="190" y="125" width="10" height="10" fill="rgb(8,8,8)"/>
+<rect x="200" y="125" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="210" y="125" width="10" height="10" fill="rgb(29,29,29)"/>
+<rect x="220" y="125" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="150" y="135" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="160" y="135" width="10" height="10" fill="rgb(29,29,29)"/>
+<rect x="170" y="135" width="10" height="10" fill="rgb(86,86,86)"/>
+<rect x="180" y="135" width="10" height="10" fill="rgb(237,237,237)"/>
+<rect x="190" y="135" width="10" height="10" fill="rgb(238,238,238)"/>
+<rect x="200" y="135" width="10" height="10" fill="rgb(48,48,48)"/>
+<rect x="210" y="135" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="220" y="135" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="150" y="145" width="10" height="10" fill="rgb(43,43,43)"/>
+<rect x="160" y="145" width="10" height="10" fill="rgb(30,30,30)"/>
+<rect x="170" y="145" width="10" height="10" fill="rgb(10,10,10)"/>
+<rect x="180" y="145" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="190" y="145" width="10" height="10" fill="rgb(133,133,133)"/>
+<rect x="200" y="145" width="10" height="10" fill="rgb(49,49,49)"/>
+<rect x="210" y="145" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="220" y="145" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="150" y="155" width="10" height="10" fill="rgb(18,18,18)"/>
+<rect x="160" y="155" width="10" height="10" fill="rgb(35,35,35)"/>
+<rect x="170" y="155" width="10" height="10" fill="rgb(230,230,230)"/>
+<rect x="180" y="155" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="190" y="155" width="10" height="10" fill="rgb(8,8,8)"/>
+<rect x="200" y="155" width="10" height="10" fill="rgb(246,246,246)"/>
+<rect x="210" y="155" width="10" height="10" fill="rgb(64,64,64)"/>
+<rect x="220" y="155" width="10" height="10" fill="rgb(37,37,37)"/>
+<rect x="150" y="165" width="10" height="10" fill="rgb(15,15,15)"/>
+<rect x="160" y="165" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="170" y="165" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="180" y="165" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="190" y="165" width="10" height="10" fill="rgb(31,31,31)"/>
+<rect x="200" y="165" width="10" height="10" fill="rgb(31,31,31)"/>
+<rect x="210" y="165" width="10" height="10" fill="rgb(239,239,239)"/>
+<rect x="220" y="165" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="150" y="175" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="160" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="170" y="175" width="10" height="10" fill="rgb(35,35,35)"/>
+<rect x="180" y="175" width="10" height="10" fill="rgb(27,27,27)"/>
+<rect x="190" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="200" y="175" width="10" height="10" fill="rgb(9,9,9)"/>
+<rect x="210" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="220" y="175" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="150" y="105" width="80" height="80" fill="none" stroke="#888" stroke-width="1"/>
+<text x="190.0" y="207" text-anchor="middle" font-size="16" fill="#333">t = 100</text>
+<text x="190.0" y="227" text-anchor="middle" font-size="14" fill="#555">signal 0.95</text>
+<rect x="270" y="105" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="280" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="290" y="105" width="10" height="10" fill="rgb(72,72,72)"/>
+<rect x="300" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="310" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="320" y="105" width="10" height="10" fill="rgb(16,16,16)"/>
+<rect x="330" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="340" y="105" width="10" height="10" fill="rgb(199,199,199)"/>
+<rect x="270" y="115" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="280" y="115" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="290" y="115" width="10" height="10" fill="rgb(55,55,55)"/>
+<rect x="300" y="115" width="10" height="10" fill="rgb(4,4,4)"/>
+<rect x="310" y="115" width="10" height="10" fill="rgb(10,10,10)"/>
+<rect x="320" y="115" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="330" y="115" width="10" height="10" fill="rgb(127,127,127)"/>
+<rect x="340" y="115" width="10" height="10" fill="rgb(1,1,1)"/>
+<rect x="270" y="125" width="10" height="10" fill="rgb(78,78,78)"/>
+<rect x="280" y="125" width="10" height="10" fill="rgb(14,14,14)"/>
+<rect x="290" y="125" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="300" y="125" width="10" height="10" fill="rgb(18,18,18)"/>
+<rect x="310" y="125" width="10" height="10" fill="rgb(37,37,37)"/>
+<rect x="320" y="125" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="330" y="125" width="10" height="10" fill="rgb(83,83,83)"/>
+<rect x="340" y="125" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="270" y="135" width="10" height="10" fill="rgb(19,19,19)"/>
+<rect x="280" y="135" width="10" height="10" fill="rgb(83,83,83)"/>
+<rect x="290" y="135" width="10" height="10" fill="rgb(205,205,205)"/>
+<rect x="300" y="135" width="10" height="10" fill="rgb(196,196,196)"/>
+<rect x="310" y="135" width="10" height="10" fill="rgb(198,198,198)"/>
+<rect x="320" y="135" width="10" height="10" fill="rgb(123,123,123)"/>
+<rect x="330" y="135" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="340" y="135" width="10" height="10" fill="rgb(10,10,10)"/>
+<rect x="270" y="145" width="10" height="10" fill="rgb(113,113,113)"/>
+<rect x="280" y="145" width="10" height="10" fill="rgb(86,86,86)"/>
+<rect x="290" y="145" width="10" height="10" fill="rgb(43,43,43)"/>
+<rect x="300" y="145" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="310" y="145" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="320" y="145" width="10" height="10" fill="rgb(125,125,125)"/>
+<rect x="330" y="145" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="340" y="145" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="270" y="155" width="10" height="10" fill="rgb(60,60,60)"/>
+<rect x="280" y="155" width="10" height="10" fill="rgb(97,97,97)"/>
+<rect x="290" y="155" width="10" height="10" fill="rgb(181,181,181)"/>
+<rect x="300" y="155" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="310" y="155" width="10" height="10" fill="rgb(37,37,37)"/>
+<rect x="320" y="155" width="10" height="10" fill="rgb(215,215,215)"/>
+<rect x="330" y="155" width="10" height="10" fill="rgb(159,159,159)"/>
+<rect x="340" y="155" width="10" height="10" fill="rgb(101,101,101)"/>
+<rect x="270" y="165" width="10" height="10" fill="rgb(52,52,52)"/>
+<rect x="280" y="165" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="290" y="165" width="10" height="10" fill="rgb(17,17,17)"/>
+<rect x="300" y="165" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="310" y="165" width="10" height="10" fill="rgb(87,87,87)"/>
+<rect x="320" y="165" width="10" height="10" fill="rgb(86,86,86)"/>
+<rect x="330" y="165" width="10" height="10" fill="rgb(201,201,201)"/>
+<rect x="340" y="165" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="270" y="175" width="10" height="10" fill="rgb(240,240,240)"/>
+<rect x="280" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="290" y="175" width="10" height="10" fill="rgb(96,96,96)"/>
+<rect x="300" y="175" width="10" height="10" fill="rgb(78,78,78)"/>
+<rect x="310" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="320" y="175" width="10" height="10" fill="rgb(41,41,41)"/>
+<rect x="330" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="340" y="175" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="270" y="105" width="80" height="80" fill="none" stroke="#888" stroke-width="1"/>
+<text x="310.0" y="207" text-anchor="middle" font-size="16" fill="#333">t = 250</text>
+<text x="310.0" y="227" text-anchor="middle" font-size="14" fill="#555">signal 0.72</text>
+<rect x="390" y="105" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="400" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="410" y="105" width="10" height="10" fill="rgb(143,143,143)"/>
+<rect x="420" y="105" width="10" height="10" fill="rgb(22,22,22)"/>
+<rect x="430" y="105" width="10" height="10" fill="rgb(36,36,36)"/>
+<rect x="440" y="105" width="10" height="10" fill="rgb(65,65,65)"/>
+<rect x="450" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="460" y="105" width="10" height="10" fill="rgb(135,135,135)"/>
+<rect x="390" y="115" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="400" y="115" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="410" y="115" width="10" height="10" fill="rgb(119,119,119)"/>
+<rect x="420" y="115" width="10" height="10" fill="rgb(49,49,49)"/>
+<rect x="430" y="115" width="10" height="10" fill="rgb(57,57,57)"/>
+<rect x="440" y="115" width="10" height="10" fill="rgb(10,10,10)"/>
+<rect x="450" y="115" width="10" height="10" fill="rgb(34,34,34)"/>
+<rect x="460" y="115" width="10" height="10" fill="rgb(44,44,44)"/>
+<rect x="390" y="125" width="10" height="10" fill="rgb(151,151,151)"/>
+<rect x="400" y="125" width="10" height="10" fill="rgb(63,63,63)"/>
+<rect x="410" y="125" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="420" y="125" width="10" height="10" fill="rgb(67,67,67)"/>
+<rect x="430" y="125" width="10" height="10" fill="rgb(95,95,95)"/>
+<rect x="440" y="125" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="450" y="125" width="10" height="10" fill="rgb(158,158,158)"/>
+<rect x="460" y="125" width="10" height="10" fill="rgb(30,30,30)"/>
+<rect x="390" y="135" width="10" height="10" fill="rgb(69,69,69)"/>
+<rect x="400" y="135" width="10" height="10" fill="rgb(158,158,158)"/>
+<rect x="410" y="135" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="420" y="135" width="10" height="10" fill="rgb(130,130,130)"/>
+<rect x="430" y="135" width="10" height="10" fill="rgb(133,133,133)"/>
+<rect x="440" y="135" width="10" height="10" fill="rgb(214,214,214)"/>
+<rect x="450" y="135" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="460" y="135" width="10" height="10" fill="rgb(56,56,56)"/>
+<rect x="390" y="145" width="10" height="10" fill="rgb(200,200,200)"/>
+<rect x="400" y="145" width="10" height="10" fill="rgb(163,163,163)"/>
+<rect x="410" y="145" width="10" height="10" fill="rgb(103,103,103)"/>
+<rect x="420" y="145" width="10" height="10" fill="rgb(245,245,245)"/>
+<rect x="430" y="145" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="440" y="145" width="10" height="10" fill="rgb(217,217,217)"/>
+<rect x="450" y="145" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="460" y="145" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="390" y="155" width="10" height="10" fill="rgb(126,126,126)"/>
+<rect x="400" y="155" width="10" height="10" fill="rgb(177,177,177)"/>
+<rect x="410" y="155" width="10" height="10" fill="rgb(109,109,109)"/>
+<rect x="420" y="155" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="430" y="155" width="10" height="10" fill="rgb(95,95,95)"/>
+<rect x="440" y="155" width="10" height="10" fill="rgb(157,157,157)"/>
+<rect x="450" y="155" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="460" y="155" width="10" height="10" fill="rgb(183,183,183)"/>
+<rect x="390" y="165" width="10" height="10" fill="rgb(115,115,115)"/>
+<rect x="400" y="165" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="410" y="165" width="10" height="10" fill="rgb(67,67,67)"/>
+<rect x="420" y="165" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="430" y="165" width="10" height="10" fill="rgb(163,163,163)"/>
+<rect x="440" y="165" width="10" height="10" fill="rgb(163,163,163)"/>
+<rect x="450" y="165" width="10" height="10" fill="rgb(137,137,137)"/>
+<rect x="460" y="165" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="390" y="175" width="10" height="10" fill="rgb(191,191,191)"/>
+<rect x="400" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="410" y="175" width="10" height="10" fill="rgb(176,176,176)"/>
+<rect x="420" y="175" width="10" height="10" fill="rgb(152,152,152)"/>
+<rect x="430" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="440" y="175" width="10" height="10" fill="rgb(99,99,99)"/>
+<rect x="450" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="460" y="175" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="390" y="105" width="80" height="80" fill="none" stroke="#888" stroke-width="1"/>
+<text x="430.0" y="207" text-anchor="middle" font-size="16" fill="#333">t = 500</text>
+<text x="430.0" y="227" text-anchor="middle" font-size="14" fill="#555">signal 0.28</text>
+<rect x="510" y="105" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="520" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="530" y="105" width="10" height="10" fill="rgb(180,180,180)"/>
+<rect x="540" y="105" width="10" height="10" fill="rgb(54,54,54)"/>
+<rect x="550" y="105" width="10" height="10" fill="rgb(69,69,69)"/>
+<rect x="560" y="105" width="10" height="10" fill="rgb(99,99,99)"/>
+<rect x="570" y="105" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="580" y="105" width="10" height="10" fill="rgb(99,99,99)"/>
+<rect x="510" y="115" width="10" height="10" fill="rgb(16,16,16)"/>
+<rect x="520" y="115" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="530" y="115" width="10" height="10" fill="rgb(155,155,155)"/>
+<rect x="540" y="115" width="10" height="10" fill="rgb(82,82,82)"/>
+<rect x="550" y="115" width="10" height="10" fill="rgb(91,91,91)"/>
+<rect x="560" y="115" width="10" height="10" fill="rgb(42,42,42)"/>
+<rect x="570" y="115" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="580" y="115" width="10" height="10" fill="rgb(77,77,77)"/>
+<rect x="510" y="125" width="10" height="10" fill="rgb(188,188,188)"/>
+<rect x="520" y="125" width="10" height="10" fill="rgb(96,96,96)"/>
+<rect x="530" y="125" width="10" height="10" fill="rgb(250,250,250)"/>
+<rect x="540" y="125" width="10" height="10" fill="rgb(101,101,101)"/>
+<rect x="550" y="125" width="10" height="10" fill="rgb(130,130,130)"/>
+<rect x="560" y="125" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="570" y="125" width="10" height="10" fill="rgb(196,196,196)"/>
+<rect x="580" y="125" width="10" height="10" fill="rgb(62,62,62)"/>
+<rect x="510" y="135" width="10" height="10" fill="rgb(103,103,103)"/>
+<rect x="520" y="135" width="10" height="10" fill="rgb(196,196,196)"/>
+<rect x="530" y="135" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="540" y="135" width="10" height="10" fill="rgb(94,94,94)"/>
+<rect x="550" y="135" width="10" height="10" fill="rgb(97,97,97)"/>
+<rect x="560" y="135" width="10" height="10" fill="rgb(254,254,254)"/>
+<rect x="570" y="135" width="10" height="10" fill="rgb(14,14,14)"/>
+<rect x="580" y="135" width="10" height="10" fill="rgb(89,89,89)"/>
+<rect x="510" y="145" width="10" height="10" fill="rgb(239,239,239)"/>
+<rect x="520" y="145" width="10" height="10" fill="rgb(201,201,201)"/>
+<rect x="530" y="145" width="10" height="10" fill="rgb(138,138,138)"/>
+<rect x="540" y="145" width="10" height="10" fill="rgb(214,214,214)"/>
+<rect x="550" y="145" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="560" y="145" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="570" y="145" width="10" height="10" fill="rgb(4,4,4)"/>
+<rect x="580" y="145" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="510" y="155" width="10" height="10" fill="rgb(162,162,162)"/>
+<rect x="520" y="155" width="10" height="10" fill="rgb(216,216,216)"/>
+<rect x="530" y="155" width="10" height="10" fill="rgb(72,72,72)"/>
+<rect x="540" y="155" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="550" y="155" width="10" height="10" fill="rgb(130,130,130)"/>
+<rect x="560" y="155" width="10" height="10" fill="rgb(122,122,122)"/>
+<rect x="570" y="155" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="580" y="155" width="10" height="10" fill="rgb(222,222,222)"/>
+<rect x="510" y="165" width="10" height="10" fill="rgb(151,151,151)"/>
+<rect x="520" y="165" width="10" height="10" fill="rgb(255,255,255)"/>
+<rect x="530" y="165" width="10" height="10" fill="rgb(100,100,100)"/>
+<rect x="540" y="165" width="10" height="10" fill="rgb(9,9,9)"/>
+<rect x="550" y="165" width="10" height="10" fill="rgb(201,201,201)"/>
+<rect x="560" y="165" width="10" height="10" fill="rgb(201,201,201)"/>
+<rect x="570" y="165" width="10" height="10" fill="rgb(101,101,101)"/>
+<rect x="580" y="165" width="10" height="10" fill="rgb(27,27,27)"/>
+<rect x="510" y="175" width="10" height="10" fill="rgb(158,158,158)"/>
+<rect x="520" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="530" y="175" width="10" height="10" fill="rgb(215,215,215)"/>
+<rect x="540" y="175" width="10" height="10" fill="rgb(189,189,189)"/>
+<rect x="550" y="175" width="10" height="10" fill="rgb(0,0,0)"/>
+<rect x="560" y="175" width="10" height="10" fill="rgb(135,135,135)"/>
+<rect x="570" y="175" width="10" height="10" fill="rgb(4,4,4)"/>
+<rect x="580" y="175" width="10" height="10" fill="rgb(225,225,225)"/>
+<rect x="510" y="105" width="80" height="80" fill="none" stroke="#888" stroke-width="1"/>
+<text x="550.0" y="207" text-anchor="middle" font-size="16" fill="#333">t = 1000</text>
+<text x="550.0" y="227" text-anchor="middle" font-size="14" fill="#555">signal 0.01</text>
+<line x1="590" y1="252" x2="40" y2="252" stroke="#555" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#w10ah)"/>
+<text x="315" y="280" text-anchor="middle" font-size="16" fill="#333">reverse process p-theta: remove noise (learned)</text>
+</svg>
+</div>
+```
+
+**Figure 1.** The forward process on an invented 8-by-8 image of an X (pixel values $\pm1$), using the noise schedule of @sec-w10-design and one fixed noise draw. "Signal" is how much of the original image survives at step $t$ (the weight $\sqrt{\bar\alpha_t}$ of @sec-w10-marginal). By $t=1000$ the image is gone. The reverse process (dashed) is trained to walk this chain backwards.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: Generative modelling and diffusion"}
+Key terms:
+
+- **Generative model**: a distribution $p_\theta(x)$ we can sample new data from.
+- **Forward process**: the fixed noising chain, image to noise.
+- **Reverse process**: the learned denoising chain, noise to image.
+
+Taking the definition apart:
+
+- "fitted to training data": $\theta$ is chosen so that $p_\theta$ puts high probability on images like the training images.
+- "that we can sample from": the point of the model is the samples, not a number like a class label.
+- For a diffusion model, "sampling" means running the reverse process from pure noise. The forward process is only needed during training.
+
+A teaching example, what the chain looks like in numbers. Take the 8-by-8 image of Figure 1 as a vector of $d=64$ numbers.
+
+- $x_0$: the 64 pixel values of the clean X, each $+1$ (white) or $-1$ (black).
+- $x_{100}$: still 64 numbers. Each is now $0.95$ times the original pixel plus a little noise, so the X is still clear.
+- $x_{1000}$: still 64 numbers, but each is about $0.006$ times the original pixel plus noise of standard deviation about $1$. Nothing of the X can be recovered by eye.
+- Check: every $x_t$ has the same size as $x_0$ (64 numbers). Diffusion never compresses the image; it only buries it in noise.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- A diffusion model learns to generate images by learning to undo noise. Destroying an image is easy and needs no learning; the model learns the reverse.
+- Only the reverse direction is trained. Generating a new image means starting from noise and running that learned reverse process.
+:::
+
+## The forward process {#sec-w10-forward}
+
+How exactly do we turn an image into noise, in a way simple enough to analyze?
+
+The lecture adds Gaussian noise in $T$ small steps, each step depending only on the previous image. That makes the chain $x_0\to x_1\to\cdots\to x_T$ a **[Markov chain](https://en.wikipedia.org/wiki/Markov_chain)** (Week 5, @sec-markov): given the present image, the next one does not depend on the earlier ones.
+
+::: {.definition-block}
+**Definition.** The **forward process** (or **diffusion process**) of a diffusion model is the Markov chain
+$$q(x_{1:T}\mid x_0) = \prod_{t=1}^T q(x_t\mid x_{t-1}),\qquad q(x_t\mid x_{t-1}) = \mathcal N\big(\sqrt{1-\beta_t}\,x_{t-1},\ \beta_tI\big),$$
+where $\beta_1,\dots,\beta_T$ are small numbers between 0 and 1 chosen in advance, called the **noise schedule**.
+:::
+
+The product says the joint distribution of all the noisy images, given the clean one, is a chain of one-step transitions, exactly as for the Markov chains of Week 5. Each transition does two things: it **shrinks** the previous image by the factor $\sqrt{1-\beta_t}$, slightly less than 1, and it **adds** Gaussian noise of variance $\beta_t$ to every pixel.
+
+Using the **reparameterization** of Week 7 (@sec-w7-reparam), a draw from $\mathcal N(m, s^2I)$ can be written as $m + s\epsilon$ with $\epsilon\sim\mathcal N(0, I)$. So one step of the forward process is
+
+::: {.boxed-eq}
+$$x_t = \sqrt{1-\beta_t}\,x_{t-1} + \sqrt{\beta_t}\,\epsilon_{t-1},\qquad \epsilon_{t-1}\sim\mathcal N(0, I).$$
+:::
+
+The subscript on $\epsilon_{t-1}$ only labels which step's noise it is; every step draws fresh, independent noise.
+
+Why shrink as well as add noise? If we only added noise, the pixel values would spread out more and more with every step. The shrink factor is chosen so that the total variance stays under control, and the image ends up as noise of a fixed size, standard Gaussian noise. @sec-w10-marginal makes that precise.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: The forward process"}
+What the symbols stand for:
+
+- $x_0$: the clean image, fixed data.
+- $x_t$: the image after $t$ noising steps, a random quantity.
+- $\beta_t$: the noise variance added at step $t$, a number we choose in advance (not learned).
+- $\epsilon_{t-1}$: the fresh standard Gaussian noise drawn at step $t$.
+- $q(x_t\mid x_{t-1})$: the distribution of the next image given the current one.
+
+Taking the equations apart:
+
+- $q(x_{1:T}\mid x_0) = \prod_t q(x_t\mid x_{t-1})$: the whole noisy trajectory is built one step at a time, each step looking only at the previous image.
+- $\sqrt{1-\beta_t}\,x_{t-1}$: the mean of the next image, a slightly shrunken copy of the current one.
+- $\beta_tI$: the covariance of the next image, independent noise of variance $\beta_t$ in each pixel.
+- $x_t = \sqrt{1-\beta_t}\,x_{t-1} + \sqrt{\beta_t}\,\epsilon_{t-1}$: the same step written as a recipe: shrink, then add scaled noise.
+
+A teaching example, one step on a one-pixel image. Take $d = 1$, $x_0 = 1$, and an unusually large first step $\beta_1 = 0.36$ (a real schedule uses far smaller values; this one makes the square roots clean). We continue this one-pixel example in later recaps.
+
+- Shrink factor: $\sqrt{1-0.36} = \sqrt{0.64} = 0.8$. Noise scale: $\sqrt{0.36} = 0.6$.
+- Draw $\epsilon_0 = 0.5$. Then $x_1 = 0.8\cdot1 + 0.6\cdot0.5 = 1.1$.
+- Check against the definition: $q(x_1\mid x_0 = 1) = \mathcal N(0.8, 0.36)$, and $x_1 = 1.1$ is $0.3$ above the mean $0.8$, which is $0.5$ standard deviations ($0.3/0.6$), matching $\epsilon_0 = 0.5$.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- The forward process is a fixed recipe, not a model we fit: shrink the image a little, add a little Gaussian noise, repeat. There are no parameters to learn in it.
+- Because each step only looks at the previous image, the forward process is a Markov chain, and its noise is all Gaussian. Those two facts are what make every later calculation possible.
+:::
+
+## Jumping to any step {#sec-w10-marginal}
+
+To train the reverse process we will need noisy images $x_t$ at many different steps $t$. Must we run $t$ noising steps every time, or can we jump straight from $x_0$ to $x_t$?
+
+We can jump. The reason is a fact about Gaussians that the slide uses in one step (marked "(d)") without proof, so we state it first.
+
+### A prerequisite: adding independent Gaussian noise {#sec-w10-sumgauss}
+
+::: {.definition-block}
+**Fact.** If $a\sim\mathcal N(0, s_1^2I)$ and $b\sim\mathcal N(0, s_2^2I)$ are independent, then $a + b\sim\mathcal N\big(0, (s_1^2+s_2^2)I\big)$. In words: the [sum of independent Gaussians](https://en.wikipedia.org/wiki/Sum_of_normally_distributed_random_variables) is Gaussian, and the **variances add**.
+:::
+
+So two independent noise terms, $s_1\epsilon_1 + s_2\epsilon_2$ with $\epsilon_1,\epsilon_2\sim\mathcal N(0,I)$, can always be replaced by a single noise term $\sqrt{s_1^2+s_2^2}\,\epsilon$ with $\epsilon\sim\mathcal N(0, I)$. The standard deviations do not add; the variances do.
+
+### Collapsing the chain
+
+The slides introduce two abbreviations:
+
+$$\alpha_t := 1-\beta_t,\qquad \bar\alpha_t := \prod_{i=1}^t\alpha_i = \alpha_1\alpha_2\cdots\alpha_t.$$
+
+So $\alpha_t$ is one step's "keep" fraction of variance, and $\bar\alpha_t$ is the product of all of them up to step $t$. One step now reads $x_t = \sqrt{\alpha_t}\,x_{t-1} + \sqrt{1-\alpha_t}\,\epsilon_{t-1}$. Substitute the same formula for $x_{t-1}$:
+
+$$
+\begin{aligned}
+x_t &= \sqrt{\alpha_t}\,x_{t-1} + \sqrt{1-\alpha_t}\,\epsilon_{t-1}\\
+&= \sqrt{\alpha_t}\Big(\sqrt{\alpha_{t-1}}\,x_{t-2} + \sqrt{1-\alpha_{t-1}}\,\epsilon_{t-2}\Big) + \sqrt{1-\alpha_t}\,\epsilon_{t-1}\\
+&= \sqrt{\alpha_t\alpha_{t-1}}\,x_{t-2} + \sqrt{\alpha_t(1-\alpha_{t-1})}\,\epsilon_{t-2} + \sqrt{1-\alpha_t}\,\epsilon_{t-1}\\
+&= \sqrt{\alpha_t\alpha_{t-1}}\,x_{t-2} + \sqrt{1-\alpha_t\alpha_{t-1}}\,\epsilon,\qquad \epsilon\sim\mathcal N(0, I).
+\end{aligned}
+$$
+
+The last line is the slide's step (d). The two noise terms in the third line are independent, with variances $\alpha_t(1-\alpha_{t-1})$ and $1-\alpha_t$. By the fact above they merge into one noise term whose variance is the sum, $\alpha_t - \alpha_t\alpha_{t-1} + 1 - \alpha_t = 1-\alpha_t\alpha_{t-1}$.
+
+The result has exactly the same shape as one step, with $\alpha_t$ replaced by the product $\alpha_t\alpha_{t-1}$. Repeating the substitution all the way down to $x_0$ multiplies in every $\alpha_i$:
+
+::: {.boxed-eq}
+$$
+\begin{aligned}
+x_t &= \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,\qquad \epsilon\sim\mathcal N(0, I),\\
+\text{so}\quad q(x_t\mid x_0) &= \mathcal N\big(\sqrt{\bar\alpha_t}\,x_0,\ (1-\bar\alpha_t)I\big).
+\end{aligned}
+$$
+:::
+
+Any noisy image $x_t$ is a mix of the clean image and one draw of standard Gaussian noise. The two weights, $\sqrt{\bar\alpha_t}$ on the image and $\sqrt{1-\bar\alpha_t}$ on the noise, have squares that add to 1. That is the "variance under control" promised in @sec-w10-forward: if the pixels of $x_0$ have variance 1, so do the pixels of every $x_t$.
+
+This formula is what makes training cheap. To get a training example at step $t$ we draw one $\epsilon$ and compute $x_t$ directly, with no loop over steps.
+
+### The end of the chain is white noise
+
+Every $\alpha_i$ is a little less than 1, so the product $\bar\alpha_t$ shrinks steadily as $t$ grows. The schedule $\beta_1,\dots,\beta_T$ is chosen so that $\bar\alpha_T\to0$. Then
+
+$$x_T = \sqrt{\bar\alpha_T}\,x_0 + \sqrt{1-\bar\alpha_T}\,\epsilon\ \approx\ 0\cdot x_0 + 1\cdot\epsilon = \epsilon\sim\mathcal N(0, I).$$
+
+The last image $x_T$ is (very nearly) a standard normal random vector, independent pixel noise with no trace of $x_0$: **[white noise](https://en.wikipedia.org/wiki/White_noise)**. Whatever image we started from, the forward process ends at the same distribution.
+
+```{=html}
+<div style="overflow-x:auto; margin:1.5rem 0;">
+<svg viewBox="0 0 600 330" width="100%" style="max-width:600px;display:block;margin:auto;font-family:Helvetica,'Helvetica Neue',Arial,sans-serif;" role="img" aria-label="Two curves against the step t from 0 to 1000 for the linear schedule with beta from 0.0001 to 0.02. The blue signal weight, the square root of alpha bar, starts at 1, falls through 0.72 at t = 250 and 0.28 at t = 500, and is near 0 by t = 750. The orange noise weight, the square root of one minus alpha bar, rises from 0 to near 1 over the same range. They cross a little after t = 250.">
+<text x="300" y="32" text-anchor="middle" font-size="24" font-weight="600" fill="#333">Signal and noise weights</text>
+<line x1="70" y1="255" x2="560" y2="255" stroke="#555" stroke-width="1.2"/>
+<line x1="70" y1="75" x2="70" y2="255" stroke="#555" stroke-width="1.2"/>
+<line x1="70.0" y1="255" x2="70.0" y2="260" stroke="#555"/>
+<text x="70.0" y="277" text-anchor="middle" font-size="14" fill="#555">0</text>
+<line x1="192.5" y1="255" x2="192.5" y2="260" stroke="#555"/>
+<text x="192.5" y="277" text-anchor="middle" font-size="14" fill="#555">250</text>
+<line x1="315.0" y1="255" x2="315.0" y2="260" stroke="#555"/>
+<text x="315.0" y="277" text-anchor="middle" font-size="14" fill="#555">500</text>
+<line x1="437.5" y1="255" x2="437.5" y2="260" stroke="#555"/>
+<text x="437.5" y="277" text-anchor="middle" font-size="14" fill="#555">750</text>
+<line x1="560.0" y1="255" x2="560.0" y2="260" stroke="#555"/>
+<text x="560.0" y="277" text-anchor="middle" font-size="14" fill="#555">1000</text>
+<line x1="65" y1="255.0" x2="70" y2="255.0" stroke="#555"/>
+<text x="61" y="260.0" text-anchor="end" font-size="14" fill="#555">0</text>
+<line x1="65" y1="165.0" x2="70" y2="165.0" stroke="#555"/>
+<text x="61" y="170.0" text-anchor="end" font-size="14" fill="#555">0.5</text>
+<line x1="70" y1="165.0" x2="560" y2="165.0" stroke="#ddd" stroke-width="1"/>
+<line x1="65" y1="75.0" x2="70" y2="75.0" stroke="#555"/>
+<text x="61" y="80.0" text-anchor="end" font-size="14" fill="#555">1</text>
+<line x1="70" y1="75.0" x2="560" y2="75.0" stroke="#ddd" stroke-width="1"/>
+<polyline points="70.0,75.0 72.5,75.1 74.9,75.2 77.3,75.3 79.8,75.5 82.2,75.8 84.7,76.0 87.2,76.4 89.6,76.8 92.0,77.2 94.5,77.6 97.0,78.1 99.4,78.7 101.8,79.3 104.3,79.9 106.8,80.6 109.2,81.3 111.7,82.0 114.1,82.8 116.5,83.7 119.0,84.5 121.5,85.4 123.9,86.4 126.3,87.4 128.8,88.4 131.2,89.4 133.7,90.5 136.2,91.6 138.6,92.8 141.1,94.0 143.5,95.2 145.9,96.4 148.4,97.7 150.8,99.0 153.3,100.3 155.8,101.7 158.2,103.1 160.7,104.5 163.1,105.9 165.6,107.4 168.0,108.9 170.4,110.4 172.9,111.9 175.3,113.4 177.8,115.0 180.2,116.6 182.7,118.2 185.2,119.8 187.6,121.4 190.1,123.0 192.5,124.7 194.9,126.4 197.4,128.0 199.8,129.7 202.3,131.4 204.8,133.1 207.2,134.8 209.7,136.5 212.1,138.2 214.6,139.9 217.0,141.7 219.4,143.4 221.9,145.1 224.3,146.8 226.8,148.6 229.2,150.3 231.7,152.0 234.2,153.7 236.6,155.5 239.1,157.2 241.5,158.9 243.9,160.6 246.4,162.3 248.8,164.0 251.3,165.6 253.8,167.3 256.2,169.0 258.6,170.6 261.1,172.2 263.6,173.9 266.0,175.5 268.4,177.1 270.9,178.7 273.4,180.3 275.8,181.8 278.2,183.4 280.7,184.9 283.1,186.4 285.6,187.9 288.1,189.4 290.5,190.9 292.9,192.3 295.4,193.7 297.9,195.2 300.3,196.6 302.8,197.9 305.2,199.3 307.6,200.6 310.1,202.0 312.6,203.3 315.0,204.5 317.4,205.8 319.9,207.0 322.4,208.3 324.8,209.5 327.2,210.7 329.7,211.8 332.1,213.0 334.6,214.1 337.1,215.2 339.5,216.3 341.9,217.4 344.4,218.4 346.9,219.4 349.3,220.4 351.8,221.4 354.2,222.4 356.6,223.3 359.1,224.3 361.6,225.2 364.0,226.0 366.4,226.9 368.9,227.8 371.4,228.6 373.8,229.4 376.2,230.2 378.7,231.0 381.1,231.7 383.6,232.5 386.1,233.2 388.5,233.9 390.9,234.6 393.4,235.2 395.9,235.9 398.3,236.5 400.8,237.1 403.2,237.7 405.6,238.3 408.1,238.9 410.6,239.4 413.0,240.0 415.4,240.5 417.9,241.0 420.4,241.5 422.8,242.0 425.2,242.4 427.7,242.9 430.1,243.3 432.6,243.8 435.1,244.2 437.5,244.6 439.9,245.0 442.4,245.3 444.9,245.7 447.3,246.1 449.8,246.4 452.2,246.7 454.6,247.1 457.1,247.4 459.6,247.7 462.0,248.0 464.4,248.2 466.9,248.5 469.4,248.8 471.8,249.0 474.2,249.3 476.7,249.5 479.1,249.7 481.6,249.9 484.1,250.2 486.5,250.4 488.9,250.6 491.4,250.7 493.9,250.9 496.3,251.1 498.8,251.3 501.2,251.4 503.6,251.6 506.1,251.7 508.6,251.9 511.0,252.0 513.5,252.1 515.9,252.3 518.4,252.4 520.8,252.5 523.2,252.6 525.7,252.7 528.1,252.8 530.6,252.9 533.0,253.0 535.5,253.1 538.0,253.2 540.4,253.3 542.9,253.4 545.3,253.5 547.8,253.5 550.2,253.6 552.6,253.7 555.1,253.7 557.5,253.8 560.0,253.9" fill="none" stroke="#5795C7" stroke-width="3"/>
+<polyline points="70.0,255.0 72.5,250.2 74.9,247.2 77.3,244.2 79.8,241.3 82.2,238.5 84.7,235.6 87.2,232.8 89.6,230.0 92.0,227.2 94.5,224.4 97.0,221.6 99.4,218.8 101.8,216.1 104.3,213.3 106.8,210.6 109.2,207.9 111.7,205.2 114.1,202.5 116.5,199.9 119.0,197.2 121.5,194.6 123.9,192.0 126.3,189.5 128.8,186.9 131.2,184.4 133.7,181.9 136.2,179.4 138.6,177.0 141.1,174.6 143.5,172.2 145.9,169.8 148.4,167.5 150.8,165.2 153.3,162.9 155.8,160.7 158.2,158.4 160.7,156.3 163.1,154.1 165.6,152.0 168.0,149.9 170.4,147.8 172.9,145.8 175.3,143.8 177.8,141.9 180.2,139.9 182.7,138.0 185.2,136.2 187.6,134.4 190.1,132.6 192.5,130.8 194.9,129.1 197.4,127.4 199.8,125.8 202.3,124.1 204.8,122.6 207.2,121.0 209.7,119.5 212.1,118.0 214.6,116.6 217.0,115.2 219.4,113.8 221.9,112.4 224.3,111.1 226.8,109.8 229.2,108.6 231.7,107.4 234.2,106.2 236.6,105.0 239.1,103.9 241.5,102.8 243.9,101.8 246.4,100.7 248.8,99.7 251.3,98.8 253.8,97.8 256.2,96.9 258.6,96.0 261.1,95.2 263.6,94.3 266.0,93.5 268.4,92.7 270.9,92.0 273.4,91.3 275.8,90.6 278.2,89.9 280.7,89.2 283.1,88.6 285.6,88.0 288.1,87.4 290.5,86.8 292.9,86.3 295.4,85.7 297.9,85.2 300.3,84.8 302.8,84.3 305.2,83.8 307.6,83.4 310.1,83.0 312.6,82.6 315.0,82.2 317.4,81.9 319.9,81.5 322.4,81.2 324.8,80.9 327.2,80.5 329.7,80.3 332.1,80.0 334.6,79.7 337.1,79.5 339.5,79.2 341.9,79.0 344.4,78.8 346.9,78.6 349.3,78.4 351.8,78.2 354.2,78.0 356.6,77.8 359.1,77.6 361.6,77.5 364.0,77.3 366.4,77.2 368.9,77.1 371.4,76.9 373.8,76.8 376.2,76.7 378.7,76.6 381.1,76.5 383.6,76.4 386.1,76.3 388.5,76.2 390.9,76.2 393.4,76.1 395.9,76.0 398.3,76.0 400.8,75.9 403.2,75.8 405.6,75.8 408.1,75.7 410.6,75.7 413.0,75.6 415.4,75.6 417.9,75.5 420.4,75.5 422.8,75.5 425.2,75.4 427.7,75.4 430.1,75.4 432.6,75.4 435.1,75.3 437.5,75.3 439.9,75.3 442.4,75.3 444.9,75.2 447.3,75.2 449.8,75.2 452.2,75.2 454.6,75.2 457.1,75.2 459.6,75.1 462.0,75.1 464.4,75.1 466.9,75.1 469.4,75.1 471.8,75.1 474.2,75.1 476.7,75.1 479.1,75.1 481.6,75.1 484.1,75.1 486.5,75.1 488.9,75.1 491.4,75.1 493.9,75.0 496.3,75.0 498.8,75.0 501.2,75.0 503.6,75.0 506.1,75.0 508.6,75.0 511.0,75.0 513.5,75.0 515.9,75.0 518.4,75.0 520.8,75.0 523.2,75.0 525.7,75.0 528.1,75.0 530.6,75.0 533.0,75.0 535.5,75.0 538.0,75.0 540.4,75.0 542.9,75.0 545.3,75.0 547.8,75.0 550.2,75.0 552.6,75.0 555.1,75.0 557.5,75.0 560.0,75.0" fill="none" stroke="#C78557" stroke-width="3"/>
+<text x="315.0" y="299" text-anchor="middle" font-size="16" fill="#333">step t</text>
+<line x1="380" y1="140" x2="410" y2="140" stroke="#5795C7" stroke-width="3"/><text x="418" y="145" font-size="16" fill="#205279">signal: sqrt(alpha-bar)</text>
+<line x1="380" y1="166" x2="410" y2="166" stroke="#C78557" stroke-width="3"/><text x="418" y="171" font-size="16" fill="#794520">noise: sqrt(1 - alpha-bar)</text>
+</svg>
+</div>
+```
+
+**Figure 2.** The two weights in $x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$ for the schedule the lecture uses (@sec-w10-design: $\beta_t$ rising linearly from $10^{-4}$ to $0.02$ over $T=1000$ steps). The image weight falls to $0.72$ at $t=250$, $0.28$ at $t=500$ and $0.006$ at $t=1000$. These are the "signal" values printed under Figure 1.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: Jumping to any step"}
+What the symbols stand for:
+
+- $\alpha_t = 1-\beta_t$: the fraction of variance one step keeps, a fixed number just below 1.
+- $\bar\alpha_t = \alpha_1\cdots\alpha_t$: the fraction of the original image's variance left after $t$ steps.
+- $\epsilon$: one standard Gaussian draw that stands in for all $t$ steps' noise at once.
+- $q(x_t\mid x_0)$: the distribution of the step-$t$ image given only the clean image.
+
+Taking the equations apart:
+
+- $\sqrt{\alpha_t(1-\alpha_{t-1})}\,\epsilon_{t-2} + \sqrt{1-\alpha_t}\,\epsilon_{t-1}$: two independent noise terms. Their variances add to $1-\alpha_t\alpha_{t-1}$, so they merge into one.
+- $\sqrt{\bar\alpha_t}\,x_0$: how much of the clean image survives to step $t$. It is also the mean of $q(x_t\mid x_0)$.
+- $\sqrt{1-\bar\alpha_t}\,\epsilon$: all the noise added so far, as one draw. Its variance $1-\bar\alpha_t$ is the covariance of $q(x_t\mid x_0)$.
+- $\bar\alpha_T\to0$: the image weight vanishes, leaving $x_T\approx\epsilon$.
+
+A teaching example, two steps against one jump. Continue the one-pixel example: $x_0 = 1$, $\beta_1 = 0.36$, and take $\beta_2 = 0.4375$.
+
+- $\alpha_1 = 0.64$, $\alpha_2 = 0.5625$, so $\bar\alpha_1 = 0.64$ and $\bar\alpha_2 = 0.64\cdot0.5625 = 0.36$.
+- Two steps, mean: $\sqrt{\alpha_2}\sqrt{\alpha_1}\,x_0 = 0.75\cdot0.8\cdot1 = 0.6$.
+- Two steps, variance: $\alpha_2(1-\alpha_1) + (1-\alpha_2) = 0.5625\cdot0.36 + 0.4375 = 0.2025 + 0.4375 = 0.64$.
+- One jump: $q(x_2\mid x_0) = \mathcal N(\sqrt{0.36}\cdot1,\ 1-0.36) = \mathcal N(0.6, 0.64)$. Same mean, same variance.
+- One draw: with $\epsilon = 0.5$, $x_2 = 0.6\cdot1 + 0.8\cdot0.5 = 1.0$. We reuse this $x_2 = 1.0$, $\epsilon = 0.5$ below.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- Many small Gaussian noise steps add up to one Gaussian noise step, because the variances of independent Gaussians add. So we can make the noisy image at any step $t$ from the clean image in one draw, which is what makes training fast.
+- With $\bar\alpha_T$ close to 0, the last image is plain standard Gaussian noise whatever the starting image was. That is why generation can start from $\mathcal N(0, I)$.
+:::
+
+## The reverse process {#sec-w10-reverse}
+
+If we could run the forward chain backwards, we would have a generator. What would that take?
+
+Ideally, to generate a sample we would:
+
+1. Draw $x_T\sim\mathcal N(0, I)$. By @sec-w10-marginal this is approximately the true distribution $q(x_T)$ of the last step.
+2. For $t = T, \dots, 1$, draw $x_{t-1}\sim q(x_{t-1}\mid x_t)$, the true reverse step.
+
+The final $x_0$ would then be a genuine draw from the data distribution. The trouble is step 2: **$q(x_{t-1}\mid x_t)$ is intractable**. By [Bayes' theorem](https://en.wikipedia.org/wiki/Bayes%27_theorem),
+
+$$q(x_{t-1}\mid x_t) = \frac{q(x_t\mid x_{t-1})\,q(x_{t-1})}{q(x_t)},\qquad q(x_{t-1}) = \int q(x_{t-1}\mid x_0)\,q(x_0)\,dx_0.$$
+
+The first factor is a known Gaussian. But $q(x_{t-1})$ and $q(x_t)$ are averages over the **whole data distribution** $q(x_0)$, which we only know through a finite set of training images. Asking "which slightly less noisy image did this one come from?" requires knowing which clean images are plausible in the first place, and that is the very thing we are trying to learn.
+
+The lecture's way out is an approximation. When $\beta_t$ is small, each forward step changes the image only slightly, and the true reverse step $q(x_{t-1}\mid x_t)$ is **approximately Gaussian**. So we model it with a Gaussian whose mean is computed by a neural network:
+
+::: {.definition-block}
+**Definition.** The **reverse process** of a diffusion model is the Markov chain
+$$
+\begin{aligned}
+p_\theta(x_{0:T}) &= p_\theta(x_T)\prod_{t=1}^Tp_\theta(x_{t-1}\mid x_t),\qquad p_\theta(x_T) = \mathcal N(0, I),\\
+p_\theta(x_{t-1}\mid x_t) &= \mathcal N\big(\mu_\theta(x_t, t),\ \sigma_t^2I\big).
+\end{aligned}
+$$
+The mean $\mu_\theta(x_t, t)$ is the output of a trainable network with parameters $\theta$, given the current noisy image and the step number. The variances $\sigma_t^2$ are fixed numbers (@sec-w10-design).
+:::
+
+This is a model of the joint distribution of the whole chain, written in the reverse order: start from noise, then step down. Its marginal $p_\theta(x_0)$, the distribution of the final image, is the generative model we want.
+
+To make $p_\theta$ good, we want the reverse chain to match the forward chain: $p_\theta(x_{1:T}\mid x_0)$ should be close to $q(x_{1:T}\mid x_0)$. The slides say "we will use ideas from variational inference", and the next section does.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: The reverse process"}
+What the symbols stand for:
+
+- $q(x_{t-1}\mid x_t)$: the true reverse step, which we cannot compute.
+- $q(x_0)$: the data distribution, known only through training images.
+- $p_\theta(x_{t-1}\mid x_t)$: our learned replacement for the true reverse step.
+- $\mu_\theta(x_t, t)$: the network's output, the mean of the learned reverse step.
+- $\sigma_t^2$: the fixed variance of the learned reverse step.
+
+Taking the equations apart:
+
+- $q(x_t\mid x_{t-1})$ in Bayes' theorem: the forward step, a known Gaussian.
+- $q(x_{t-1})$ and $q(x_t)$: averages of known Gaussians over all clean images, weighted by the unknown data distribution. These block the computation.
+- $p_\theta(x_T) = \mathcal N(0, I)$: the reverse chain starts where the forward chain ends.
+- $\prod_t p_\theta(x_{t-1}\mid x_t)$: then it takes $T$ learned Gaussian steps back down.
+
+A teaching example, why the true reverse step depends on the data. Suppose the "data set" is two one-pixel images, $x_0 = +1$ and $x_0 = -1$, each with probability $\tfrac12$. Take one forward step with $\beta_1 = 0.36$, so $q(x_1\mid x_0) = \mathcal N(0.8x_0, 0.36)$, and suppose we observe $x_1 = 0.4$.
+
+- If $x_0 = +1$: $x_1$ is $0.4$ below the mean $0.8$. The Gaussian factor is $\exp(-0.4^2/0.72) = \exp(-0.222)\approx0.801$.
+- If $x_0 = -1$: $x_1$ is $1.2$ above the mean $-0.8$. The factor is $\exp(-1.2^2/0.72) = \exp(-2)\approx0.135$.
+- Bayes' theorem with equal prior weights: $q(x_0 = +1\mid x_1 = 0.4) = 0.801/(0.801 + 0.135)\approx0.86$.
+- Check: the answer depended on the data distribution (the two images and their equal weights). With a different data set, the same $x_1 = 0.4$ would point elsewhere. Here the step was large, so the reverse distribution is two spikes, not a Gaussian; small steps are what make the Gaussian model of the reverse step reasonable.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- Running the noise process backwards exactly would require knowing the data distribution, which is what we are trying to learn. So the true reverse step is out of reach.
+- Because each forward step is small, each true reverse step is nearly Gaussian. We therefore learn a Gaussian reverse step whose mean comes from a neural network, and train it to imitate the forward chain in reverse.
+:::
+
+## The variational bound {#sec-w10-bound}
+
+How do we fit $\theta$? Ideally by maximum likelihood: maximize $\log p_\theta(x_0)$ on the training images. But $p_\theta(x_0)$ is the reverse chain's distribution of the final image, which means integrating out every intermediate image $x_1,\dots,x_T$, and that integral has no closed form. This is the same obstacle as the VAE's evidence in Week 7 (@sec-w7-tut), with the same fix.
+
+Read the diffusion model as a latent variable model. The observed variable is the clean image $x_0$. The latent variables are the noisy images $x_{1:T}$. The approximate posterior over the latents is the **forward process** $q(x_{1:T}\mid x_0)$. Week 7's identity (@sec-w7-why-lb) for this case is
+
+$$
+\begin{aligned}
+&\mathrm{KL}\big(q(x_{1:T}\mid x_0)\,\|\,p_\theta(x_{1:T}\mid x_0)\big)\\
+&\quad+ \mathbb E_{x_{1:T}\sim q}\left[\log\frac{p_\theta(x_{0:T})}{q(x_{1:T}\mid x_0)}\right] = \log p_\theta(x_0).
+\end{aligned}
+$$
+
+The second term on the left is the **[evidence lower bound](https://en.wikipedia.org/wiki/Evidence_lower_bound)** (ELBO). The first is a [Kullback–Leibler (KL) divergence](https://en.wikipedia.org/wiki/Kullback%E2%80%93Leibler_divergence), which is never negative, so the ELBO is at most $\log p_\theta(x_0)$. Flipping signs, the negative ELBO is an **upper bound** on the negative log-likelihood. Averaging over training images $x_0\sim q(x_0)$ gives the quantity the lecture minimizes:
+
+::: {.boxed-eq}
+$$L := \mathbb E_{x_{0:T}\sim q}\left[\log\frac{q(x_{1:T}\mid x_0)}{p_\theta(x_{0:T})}\right]\ \ge\ \mathbb E_{x_0\sim q}\big[-\log p_\theta(x_0)\big].$$
+:::
+
+The expectation over $x_{0:T}\sim q$ means: pick a training image $x_0$, then run the forward process on it. Minimizing $L$ is the same as maximizing the ELBO, and it pushes down an upper bound on the negative log-likelihood. This is why the slides call it a **variational upper bound**.
+
+One difference from the VAE matters a great deal. In a VAE the encoder $q_\phi$ had its own parameters $\phi$ and was trained. Here the "encoder" $q$ is the fixed forward process, with nothing to train. Only the reverse process $p_\theta$ is fitted.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: The variational bound"}
+What the symbols stand for:
+
+- $\log p_\theta(x_0)$: the log-likelihood of a training image under the model, which we would like to maximize but cannot compute.
+- $q(x_{1:T}\mid x_0)$: the forward process, playing the role of the approximate posterior over the latents $x_{1:T}$.
+- $p_\theta(x_{1:T}\mid x_0)$: the model's true posterior over the latents, also intractable.
+- $L$: the training objective, the negative ELBO averaged over training images.
+
+Taking the equations apart:
+
+- $\mathrm{KL}(q\,\|\,p_\theta(\cdot\mid x_0))$: the gap between the forward process and the model's own posterior. Never negative.
+- $\mathbb E_q[\log p_\theta(x_{0:T})/q(x_{1:T}\mid x_0)]$: the ELBO. It needs only the joint $p_\theta(x_{0:T})$ and samples from $q$, both available.
+- Their sum, $\log p_\theta(x_0)$: a fixed number for given $\theta$, shared between the gap and the ELBO.
+- $L$: the same ELBO with the fraction flipped (so the sign flips) and averaged over images. Small $L$ means a large ELBO.
+
+A teaching example, the bound in numbers. Suppose for one training image the model has $\log p_\theta(x_0) = -1.2$ and the KL gap is $0.3$.
+
+- ELBO $= \log p_\theta(x_0) - \mathrm{KL} = -1.2 - 0.3 = -1.5$.
+- The image's contribution to $L$ is $-\text{ELBO} = 1.5$.
+- Check: $1.5\ge-\log p_\theta(x_0) = 1.2$. The bound holds, and it is off by exactly the KL gap $0.3$.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- Training a diffusion model is variational inference from Week 7 in disguise: the noisy images are the latent variables, and the forward noising process plays the encoder.
+- The difference from a VAE is that this encoder is fixed. All the learning goes into the decoder, the reverse process.
+:::
+
+## Splitting the bound into one KL per step {#sec-w10-split}
+
+$L$ is an expectation over a whole chain of $T$ images. Can we break it into pieces we can actually compute?
+
+The plan is to rewrite the forward process so that each of its factors lines up with one factor of the reverse process. The obstacle is that the true reverse step $q(x_{t-1}\mid x_t)$ is intractable (@sec-w10-reverse). The way around it is to **also condition on $x_0$**. Given the clean image, the reverse step is easy.
+
+By Bayes' theorem, and the Markov property $q(x_t\mid x_{t-1}, x_0) = q(x_t\mid x_{t-1})$ (once $x_{t-1}$ is known, $x_0$ adds nothing about the next step),
+
+$$q(x_{t-1}\mid x_t, x_0) = \frac{q(x_t\mid x_{t-1})\,q(x_{t-1}\mid x_0)}{q(x_t\mid x_0)}.$$
+
+Every factor on the right is a Gaussian we know: one forward step, and two of the one-jump distributions of @sec-w10-marginal. Rearranged, this expresses a forward step through the reverse-given-$x_0$ step:
+
+::: {.boxed-eq}
+$$q(x_t\mid x_{t-1}) = \frac{q(x_t\mid x_0)\,q(x_{t-1}\mid x_t, x_0)}{q(x_{t-1}\mid x_0)}.\qquad (*)$$
+:::
+
+Now expand $L$. First write out both chains:
+
+$$L = \mathbb E_q\left[\log\frac{\prod_{t=1}^Tq(x_t\mid x_{t-1})}{p_\theta(x_T)\prod_{t=1}^Tp_\theta(x_{t-1}\mid x_t)}\right].$$
+
+In the numerator, keep the $t=1$ factor $q(x_1\mid x_0)$ as it is and rewrite every factor with $t\ge2$ using $(*)$:
+
+$$\prod_{t=1}^Tq(x_t\mid x_{t-1}) = q(x_1\mid x_0)\prod_{t=2}^T\frac{q(x_t\mid x_0)}{q(x_{t-1}\mid x_0)}\prod_{t=2}^Tq(x_{t-1}\mid x_t, x_0).$$
+
+The middle product **telescopes**: each numerator $q(x_t\mid x_0)$ cancels the next factor's denominator, leaving only the last numerator and the first denominator,
+
+$$
+\begin{aligned}
+\prod_{t=2}^T\frac{q(x_t\mid x_0)}{q(x_{t-1}\mid x_0)} &= \frac{q(x_2\mid x_0)}{q(x_1\mid x_0)}\cdot\frac{q(x_3\mid x_0)}{q(x_2\mid x_0)}\\
+&\quad\cdots\frac{q(x_T\mid x_0)}{q(x_{T-1}\mid x_0)} = \frac{q(x_T\mid x_0)}{q(x_1\mid x_0)}.
+\end{aligned}
+$$
+
+The $q(x_1\mid x_0)$ then cancels the one we kept, and the numerator becomes $q(x_T\mid x_0)\prod_{t=2}^Tq(x_{t-1}\mid x_t, x_0)$, which is the slide's third line. Now pair each numerator factor with the denominator factor at the same step, and use $\log(ab) = \log a + \log b$:
+
+$$
+\begin{aligned}
+L = \mathbb E_q\Bigg[&\log\frac{q(x_T\mid x_0)}{p_\theta(x_T)}\\
+&+ \sum_{t=2}^T\log\frac{q(x_{t-1}\mid x_t, x_0)}{p_\theta(x_{t-1}\mid x_t)}\\
+&- \log p_\theta(x_0\mid x_1)\Bigg].
+\end{aligned}
+$$
+
+The expectation of the log of a ratio of two distributions, under the top one, is a KL divergence. So the lecture writes the bound as a sum of terms:
+
+::: {.boxed-eq}
+$$
+\begin{aligned}
+L = \mathbb E_q\Big[&\underbrace{\mathrm{KL}\big(q(x_T\mid x_0)\,\|\,p_\theta(x_T)\big)}_{l_T}\\
+&+ \sum_{t=2}^T\underbrace{\mathrm{KL}\big(q(x_{t-1}\mid x_t, x_0)\,\|\,p_\theta(x_{t-1}\mid x_t)\big)}_{l_{t-1}}\\
+&\underbrace{-\log p_\theta(x_0\mid x_1)}_{l_0}\Big].
+\end{aligned}
+$$
+:::
+
+Write $L_t = \mathbb E_q[l_t]$ for each piece. They do different jobs:
+
+- **$L_T$** compares where the forward chain ends with where the reverse chain starts. Both are fixed ($q$ has no parameters, and $p_\theta(x_T) = \mathcal N(0, I)$), so $L_T$ does not depend on $\theta$. The slide calls it constant: it is constant in $\theta$ and can be ignored during training.
+- **$L_{t-1}$** for $t = 2,\dots,T$ compares the learned reverse step with the reverse step *given the clean image*. Each is a KL between two Gaussians, which @sec-w10-posterior computes.
+- **$L_0$** scores how well the last reverse step reproduces the clean image.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: Splitting the bound into one KL per step"}
+What the symbols stand for:
+
+- $q(x_{t-1}\mid x_t, x_0)$: the reverse step given the clean image as well, tractable unlike $q(x_{t-1}\mid x_t)$.
+- $(*)$: the label for the rewritten forward step.
+- $l_T$, $l_{t-1}$, $l_0$: the pieces of the bound for one sampled chain; $L_t = \mathbb E_q[l_t]$ is their average.
+
+Taking the equations apart:
+
+- $q(x_t\mid x_{t-1}, x_0) = q(x_t\mid x_{t-1})$: the Markov property, which lets Bayes' theorem produce $(*)$ with only known factors.
+- $\prod_{t=2}^T q(x_t\mid x_0)/q(x_{t-1}\mid x_0) = q(x_T\mid x_0)/q(x_1\mid x_0)$: the telescoping product. Every middle term appears once on top and once on the bottom.
+- $l_T$: start of the reverse chain against the end of the forward chain. No $\theta$ in it.
+- $l_{t-1}$: one KL per step. This is where nearly all the training signal comes from.
+- $l_0$: the final denoising step, scored as a log-likelihood of the clean image.
+
+A teaching example, the telescoping product with $T = 3$. Suppose for some sampled chain the one-jump densities take the values $q(x_1\mid x_0) = 0.4$, $q(x_2\mid x_0) = 0.5$, $q(x_3\mid x_0) = 0.2$.
+
+- Product of ratios for $t = 2, 3$: $\dfrac{0.5}{0.4}\cdot\dfrac{0.2}{0.5} = 1.25\cdot0.4 = 0.5$.
+- Telescoped form: $\dfrac{q(x_3\mid x_0)}{q(x_1\mid x_0)} = \dfrac{0.2}{0.4} = 0.5$.
+- Check: the same number, because the $0.5$ for $q(x_2\mid x_0)$ appeared once on top and once on the bottom.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- The true reverse step is intractable, but the reverse step *given the clean image* is not. Conditioning on $x_0$ is the move that makes the whole derivation work.
+- With that move, the one big training objective becomes a sum of small ones: at every step, make the learned reverse step match the reverse step we could compute if we knew the clean image.
+:::
+
+## The reverse step given the clean image {#sec-w10-posterior}
+
+What is $q(x_{t-1}\mid x_t, x_0)$, concretely?
+
+Start from Bayes' theorem in the form of @sec-w10-split, and drop the denominator $q(x_t\mid x_0)$, which does not depend on $x_{t-1}$. Writing out the two Gaussian densities (one forward step, and one jump from @sec-w10-marginal),
+
+$$
+\begin{aligned}
+q(x_{t-1}\mid x_t, x_0) &\propto q(x_t\mid x_{t-1})\,q(x_{t-1}\mid x_0)\\
+&\propto \exp\left(-\frac{\lVert x_t - \sqrt{\alpha_t}\,x_{t-1}\rVert^2}{2\beta_t}\right)\\
+&\qquad\times\exp\left(-\frac{\lVert x_{t-1} - \sqrt{\bar\alpha_{t-1}}\,x_0\rVert^2}{2(1-\bar\alpha_{t-1})}\right).
+\end{aligned}
+$$
+
+As a function of $x_{t-1}$ the exponent is a quadratic, so the result is Gaussian. To find its mean and variance we [complete the square](https://en.wikipedia.org/wiki/Completing_the_square) exactly as in Week 9 (@sec-w9-cts): if $\log p(w) = -\tfrac12w^\top Aw + w^\top b + \text{const}$, then $w\sim\mathcal N(A^{-1}b, A^{-1})$.
+
+**The quadratic coefficient.** Expanding the two squared norms, the terms quadratic in $x_{t-1}$ are $-\tfrac12\lVert x_{t-1}\rVert^2$ times
+
+$$
+\begin{aligned}
+A &= \frac{\alpha_t}{\beta_t} + \frac{1}{1-\bar\alpha_{t-1}}\\
+&= \frac{\alpha_t(1-\bar\alpha_{t-1}) + \beta_t}{\beta_t(1-\bar\alpha_{t-1})} = \frac{1-\bar\alpha_t}{\beta_t(1-\bar\alpha_{t-1})}.
+\end{aligned}
+$$
+
+The numerator simplifies because $\alpha_t\bar\alpha_{t-1} = \bar\alpha_t$ and $\alpha_t + \beta_t = 1$, so $\alpha_t - \bar\alpha_t + \beta_t = 1-\bar\alpha_t$.
+
+**The linear coefficient.** The terms linear in $x_{t-1}$ are $x_{t-1}^\top b$ with
+
+$$b = \frac{\sqrt{\alpha_t}}{\beta_t}\,x_t + \frac{\sqrt{\bar\alpha_{t-1}}}{1-\bar\alpha_{t-1}}\,x_0.$$
+
+**Reading off the Gaussian.** The covariance is $A^{-1}I$ and the mean is $A^{-1}b$. Multiplying out gives the slide's result:
+
+::: {.boxed-eq}
+$$q(x_{t-1}\mid x_t, x_0) = \mathcal N\big(\tilde\mu(x_t, x_0),\ \tilde\beta_tI\big),\qquad \tilde\beta_t = \frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\,\beta_t,$$
+$$\tilde\mu(x_t, x_0) = \frac{\sqrt{\alpha_t}\,(1-\bar\alpha_{t-1})}{1-\bar\alpha_t}\,x_t + \frac{\sqrt{\bar\alpha_{t-1}}\,\beta_t}{1-\bar\alpha_t}\,x_0.$$
+:::
+
+The mean is a weighted combination of the noisy image $x_t$ and the clean image $x_0$: the best guess for the previous step lies between where we are and where we started. The variance $\tilde\beta_t$ is a little smaller than $\beta_t$, because knowing $x_0$ removes some uncertainty.
+
+### The KL term becomes a squared distance
+
+Each training term $L_{t-1}$ is a KL divergence between two Gaussians with covariances that are multiples of $I$. For $\mathcal N(m_1, aI)$ and $\mathcal N(m_2, bI)$ in $d$ dimensions, the closed form is
+
+$$
+\begin{aligned}
+&\mathrm{KL}\big(\mathcal N(m_1, aI)\,\|\,\mathcal N(m_2, bI)\big)\\
+&\quad= \frac12\left(\frac{da}{b} + \frac{\lVert m_1 - m_2\rVert^2}{b} - d + d\log\frac{b}{a}\right).
+\end{aligned}
+$$
+
+(When the first covariance is $aI$, Week 7's formula, @sec-w7-tut-kl, is the special case $m_2 = 0$, $b = 1$.) Here $a = \tilde\beta_t$ and $b = \sigma_t^2$ are fixed numbers, so every term except the one with the means is a constant that does not involve $\theta$:
+
+::: {.boxed-eq}
+$$L_{t-1} = \mathbb E_q\left[\frac{\lVert\tilde\mu(x_t, x_0) - \mu_\theta(x_t, t)\rVert^2}{2\sigma_t^2}\right] + \text{const}.$$
+:::
+
+Training the reverse step at step $t$ therefore means: make the network's mean $\mu_\theta(x_t, t)$ close, in squared distance, to the mean $\tilde\mu(x_t, x_0)$ we could compute if we knew the clean image. The network never sees $x_0$; it has to learn to produce that mean from $x_t$ alone.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: The reverse step given the clean image"}
+What the symbols stand for:
+
+- $\tilde\mu(x_t, x_0)$: the mean of the reverse step when the clean image is known, the training target.
+- $\tilde\beta_t$: its variance, a fixed number.
+- $A$, $b$: the quadratic and linear coefficients we read off to complete the square.
+- $\mu_\theta(x_t, t)$: the network's mean, which must imitate $\tilde\mu$ without seeing $x_0$.
+
+Taking the equations apart:
+
+- $\lVert x_t - \sqrt{\alpha_t}\,x_{t-1}\rVert^2/2\beta_t$: the forward step's penalty, small when $x_{t-1}$ shrunk by $\sqrt{\alpha_t}$ lands near $x_t$.
+- $\lVert x_{t-1} - \sqrt{\bar\alpha_{t-1}}\,x_0\rVert^2/2(1-\bar\alpha_{t-1})$: the jump's penalty, small when $x_{t-1}$ is near the shrunken clean image.
+- $\tilde\beta_t = 1/A$: the precisions of the two penalties add, so the variance is smaller than either alone.
+- $\tilde\mu = A^{-1}b$: a weighted mix of $x_t$ and $x_0$.
+- $\lVert\tilde\mu - \mu_\theta\rVert^2/2\sigma_t^2$: the only part of the Gaussian KL that depends on $\theta$.
+
+A teaching example, the two-step one-pixel chain. Keep $\alpha_1 = 0.64$, $\alpha_2 = 0.5625$, $\beta_2 = 0.4375$, $\bar\alpha_1 = 0.64$, $\bar\alpha_2 = 0.36$, and the draw $x_0 = 1$, $x_2 = 1.0$ from @sec-w10-marginal. Take $t = 2$.
+
+- $A = 0.5625/0.4375 + 1/0.36 \approx 1.2857 + 2.7778 = 4.0635$, so $1/A\approx0.2461$.
+- Formula: $\tilde\beta_2 = \dfrac{0.36}{0.64}\cdot0.4375 = 0.5625\cdot0.4375\approx0.2461$. Same.
+- Weights in $\tilde\mu$: on $x_2$, $\dfrac{0.75\cdot0.36}{0.64} = 0.421875$; on $x_0$, $\dfrac{0.8\cdot0.4375}{0.64} = 0.546875$.
+- $\tilde\mu = 0.421875\cdot1.0 + 0.546875\cdot1 = 0.96875$.
+- If the network outputs $\mu_\theta = 1.1$ and $\sigma_2^2 = \beta_2 = 0.4375$, the term is $(0.96875 - 1.1)^2/(2\cdot0.4375) = 0.01723/0.875\approx0.0197$.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- Once we know both the noisy image and the clean image, the previous step is an ordinary Gaussian, found by the same completing-the-square trick as Week 9's posterior.
+- Because both reverse distributions are Gaussian with fixed variances, each KL term is just a squared distance between two means. Training becomes regression: teach the network to output the mean it would compute if it could see the clean image.
+:::
+
+## Predicting the noise {#sec-w10-eps}
+
+The target $\tilde\mu(x_t, x_0)$ is a mix of $x_t$ and $x_0$. The network has $x_t$ already. Is there a simpler thing for it to predict?
+
+Recall from @sec-w10-marginal that $x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$. Solve for the clean image, $x_0 = \big(x_t - \sqrt{1-\bar\alpha_t}\,\epsilon\big)/\sqrt{\bar\alpha_t}$, and substitute into $\tilde\mu$. Using $\sqrt{\bar\alpha_t} = \sqrt{\alpha_t}\sqrt{\bar\alpha_{t-1}}$, the coefficient on $x_t$ becomes
+
+$$
+\begin{aligned}
+&\frac{\sqrt{\alpha_t}\,(1-\bar\alpha_{t-1})}{1-\bar\alpha_t} + \frac{\beta_t}{\sqrt{\alpha_t}\,(1-\bar\alpha_t)}\\
+&\quad= \frac{\alpha_t(1-\bar\alpha_{t-1}) + \beta_t}{\sqrt{\alpha_t}\,(1-\bar\alpha_t)} = \frac{1}{\sqrt{\alpha_t}},
+\end{aligned}
+$$
+
+by the same simplification as for $A$ in @sec-w10-posterior. The coefficient on $\epsilon$ becomes $-\beta_t/\big(\sqrt{\alpha_t}\sqrt{1-\bar\alpha_t}\big)$. Together:
+
+::: {.boxed-eq}
+$$\tilde\mu(x_t, x_0) = \frac{1}{\sqrt{\alpha_t}}\left(x_t - \frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\,\epsilon\right).$$
+:::
+
+The target mean is "take the noisy image, subtract a scaled copy of the noise that was added, and undo the shrink." Everything in it is known to the network except one thing: the noise $\epsilon$. So the lecture builds the network to **predict the noise**.
+
+::: {.definition-block}
+**Definition.** In the **noise-prediction parameterization**, a neural network $\epsilon_\theta(x_t, t)$ takes a noisy image and its step number and outputs a guess of the noise $\epsilon$ in it. The reverse-step mean is then defined by plugging that guess into the formula for $\tilde\mu$:
+$$\mu_\theta(x_t, t) := \frac{1}{\sqrt{\alpha_t}}\left(x_t - \frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\,\epsilon_\theta(x_t, t)\right).$$
+:::
+
+### The training objective
+
+With both means in this form, the difference is only in the noise term:
+
+$$\tilde\mu - \mu_\theta = \frac{\beta_t}{\sqrt{\alpha_t}\sqrt{1-\bar\alpha_t}}\big(\epsilon_\theta(x_t, t) - \epsilon\big).$$
+
+Squaring and dividing by $2\sigma_t^2$ turns $L_{t-1}$ of @sec-w10-posterior into
+
+::: {.boxed-eq}
+$$
+\begin{aligned}
+L_{t-1} &= \lambda_t\ \mathbb E_{x_0\sim q,\ \epsilon\sim\mathcal N(0,I)}\Big[\big\lVert\epsilon_\theta(x_t, t) - \epsilon\big\rVert^2\Big],\\
+\lambda_t &= \frac{\beta_t^2}{2\sigma_t^2\,\alpha_t\,(1-\bar\alpha_t)},\\
+x_t &=\sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,
+\end{aligned}
+$$
+:::
+
+up to the constant, which we drop. The expectation is over a training image and a noise draw; $x_t$ is built from them in one shot.
+
+**Dropping the weights.** Ho et al. (2020) observed that samples come out better if the weight $\lambda_t$ is simply replaced by $1$. That gives the **simplified loss**
+
+::: {.boxed-eq}
+$$
+\begin{aligned}
+L^{\text{simple}}_{t-1} &= \mathbb E_{x_0\sim q,\ \epsilon\sim\mathcal N(0,I)}\Big[\big\lVert\epsilon_\theta(x_t, t) - \epsilon\big\rVert^2\Big],\\
+x_t &= \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon.
+\end{aligned}
+$$
+:::
+
+In words: take a training image, add a known amount of noise in one shot, and ask the network to say what noise was added. The loss is the squared error of that guess, an ordinary [mean squared error](https://en.wikipedia.org/wiki/Mean_squared_error) regression. Setting $\lambda_t = 1$ means the result is no longer exactly the variational bound; it is a reweighted version that the paper found works better in practice.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: Predicting the noise"}
+What the symbols stand for:
+
+- $\epsilon$: the true noise used to make $x_t$ from $x_0$, known during training.
+- $\epsilon_\theta(x_t, t)$: the network's guess of that noise. This is the network we train.
+- $\lambda_t$: the weight the variational bound puts on step $t$'s squared error.
+- $L^{\text{simple}}_{t-1}$: the loss with every $\lambda_t$ replaced by 1.
+
+Taking the equations apart:
+
+- $x_0 = (x_t - \sqrt{1-\bar\alpha_t}\,\epsilon)/\sqrt{\bar\alpha_t}$: knowing the noise is the same as knowing the clean image.
+- $\tilde\mu = \frac{1}{\sqrt{\alpha_t}}(x_t - \frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon)$: subtract the right fraction of the noise, then divide out the shrink.
+- $\mu_\theta$: the same formula with the guess $\epsilon_\theta$ in place of $\epsilon$.
+- $\lambda_t\,\lVert\epsilon_\theta - \epsilon\rVert^2$: the squared mean error, rewritten as a squared noise error times a step-dependent constant.
+- $L^{\text{simple}}$: drop the constant, keep the regression.
+
+A teaching example, one training example at $t = 2$. Use the one-pixel chain: $x_0 = 1$, $\epsilon = 0.5$, so $x_2 = 0.6 + 0.8\cdot0.5 = 1.0$. Suppose the network guesses $\epsilon_\theta(1.0, 2) = 0.3$.
+
+- Recover the clean image from the true noise: $(1.0 - 0.8\cdot0.5)/0.6 = 0.6/0.6 = 1$. Correct.
+- Target mean: $\tilde\mu = \frac{1}{0.75}\big(1.0 - \frac{0.4375}{0.8}\cdot0.5\big) = \frac{1 - 0.2734}{0.75} = 0.96875$, the value found in @sec-w10-posterior.
+- Network mean: $\mu_\theta = \frac{1}{0.75}\big(1.0 - 0.546875\cdot0.3\big)\approx1.1146$.
+- Squared mean error: $(0.96875 - 1.1146)^2\approx0.02127$.
+- Squared noise error times $\beta_2^2/(\alpha_2(1-\bar\alpha_2))$: $(0.3 - 0.5)^2\cdot\dfrac{0.1914}{0.5625\cdot0.64} = 0.04\cdot0.5317\approx0.02127$. Same.
+- Simplified loss for this example: $(0.3 - 0.5)^2 = 0.04$.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- The target mean is "the noisy image minus some of its noise, rescaled", and the network can already see the noisy image. So the only thing it really has to learn is which noise was added.
+- Training a diffusion model is therefore plain regression: noise a real image by a known amount, ask the network to name the noise, and penalize the squared error. Dropping the bound's step weights makes this even simpler and, empirically, works better.
+:::
+
+## Generating samples {#sec-w10-sample}
+
+Once $\epsilon_\theta$ is trained, how do we generate an image?
+
+We run the learned reverse chain. Start from $x_T\sim\mathcal N(0, I)$. For $t = T,\dots,1$, sample $x_{t-1}\sim p_\theta(x_{t-1}\mid x_t) = \mathcal N(\mu_\theta(x_t, t), \sigma_t^2I)$. Written with the reparameterization and the noise-prediction mean (and $1-\alpha_t = \beta_t$),
+
+::: {.boxed-eq}
+$$x_{t-1} = \frac{1}{\sqrt{\alpha_t}}\left(x_t - \frac{1-\alpha_t}{\sqrt{1-\bar\alpha_t}}\,\epsilon_\theta(x_t, t)\right) + \sigma_tz.$$
+:::
+
+Here $z\sim\mathcal N(0, I)$ is drawn fresh at each step. Each step removes the network's estimate of a fraction of the noise, undoes the shrink, and then adds a little **fresh** noise $\sigma_tz$. The fresh noise is what makes the reverse process random, so different runs give different images.
+
+The lecture's summary slide puts training and sampling side by side, as in Ho et al. (2020):
+
+::: {.algorithm}
+**Training**
+
+Repeat until converged:
+
+1. Pick a training image $x_0\sim q(x_0)$.
+2. Pick a step $t$ uniformly from $\{1,\dots,T\}$.
+3. Draw noise $\epsilon\sim\mathcal N(0, I)$.
+4. Take a gradient descent step on $\nabla_\theta\big\lVert\epsilon - \epsilon_\theta\big(\sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,\ t\big)\big\rVert^2$.
+:::
+
+::: {.algorithm}
+**Sampling**
+
+1. Draw $x_T\sim\mathcal N(0, I)$.
+2. For $t = T,\dots,1$:
+   a. Draw $z\sim\mathcal N(0, I)$ if $t>1$; otherwise set $z = 0$.
+   b. Set $x_{t-1} = \frac{1}{\sqrt{\alpha_t}}\Big(x_t - \frac{1-\alpha_t}{\sqrt{1-\bar\alpha_t}}\,\epsilon_\theta(x_t, t)\Big) + \sigma_tz$.
+3. Return $x_0$.
+:::
+
+Two details the algorithms make explicit:
+
+- **Training picks one step at random.** The full loss is a sum over all steps. Picking $t$ uniformly and training on that one term is a Monte Carlo estimate of the sum (Week 4's idea of replacing a sum by random draws, @sec-simplemc), and it means each gradient step needs only one network evaluation. The training loop runs over every $t$ from 1 to $T$, including $t = 1$, so the final step is trained with the same noise-prediction loss; the slides do not treat $L_0$ separately.
+- **No fresh noise on the last step.** The sampling slide writes $+\sigma_tz$ at every step, but the algorithm sets $z = 0$ when $t = 1$. The last step returns the network's mean as the final image, without adding noise on top.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: Generating samples"}
+What the symbols stand for:
+
+- $x_T$: the starting point, pure standard Gaussian noise.
+- $\epsilon_\theta(x_t, t)$: the trained network's estimate of the noise in $x_t$.
+- $\sigma_t$: the standard deviation of the fresh noise added on the way down.
+- $z$: the fresh standard Gaussian noise for one reverse step, set to $0$ on the last one.
+
+Taking the equations apart:
+
+- $\frac{1-\alpha_t}{\sqrt{1-\bar\alpha_t}}\,\epsilon_\theta(x_t, t)$: the part of $x_t$'s noise this one step removes.
+- $\frac{1}{\sqrt{\alpha_t}}(\cdots)$: undo the forward step's shrink.
+- $\sigma_tz$: fresh noise, so the reverse step is a sample from $\mathcal N(\mu_\theta, \sigma_t^2I)$ rather than its mean.
+- The loops: training touches one random $t$ per update; sampling must visit all $T$ steps in order.
+
+A teaching example, sampling the two-step one-pixel chain. Keep $\alpha_1 = 0.64$, $\bar\alpha_1 = 0.64$, $\alpha_2 = 0.5625$, $\bar\alpha_2 = 0.36$, and take $\sigma_t^2 = \beta_t$, so $\sigma_2 = \sqrt{0.4375}\approx0.661$.
+
+- Start: draw $x_2 = 1.0$. Suppose the network says $\epsilon_\theta(1.0, 2) = 0.5$.
+- Step $t = 2$: mean $\frac{1}{0.75}\big(1.0 - \frac{0.4375}{0.8}\cdot0.5\big) = 0.96875$. Draw $z = -0.2$: $x_1 = 0.96875 + 0.661\cdot(-0.2)\approx0.8365$.
+- Step $t = 1$: suppose $\epsilon_\theta(0.8365, 1) = 0.1$. Here $\frac{1-\alpha_1}{\sqrt{1-\bar\alpha_1}} = \frac{0.36}{0.6} = 0.6$ and $z = 0$, so $x_0 = \frac{1}{0.8}(0.8365 - 0.6\cdot0.1) = 1.25\cdot0.7765\approx0.971$.
+- Check: the output is close to the training pixel value $1$ that these numbers were built around, and the last step added no fresh noise.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- Generating an image means running the learned denoiser backwards from pure noise, one step at a time: remove some predicted noise, rescale, add a little fresh noise.
+- Training is cheap per update (one random step, one network call), but sampling is expensive: it must run the network once for every one of the $T$ steps, in order.
+:::
+
+## Design choices {#sec-w10-design}
+
+What network and what numbers does the lecture use in practice?
+
+**The network.** $\epsilon_\theta(x_t, t)$ is a **[U-Net](https://en.wikipedia.org/wiki/U-Net)**, an image-to-image network originally designed for image segmentation, whose output has the same size as its input. The slides note that it uses [residual](https://en.wikipedia.org/wiki/Residual_neural_network) blocks and [self-attention](https://en.wikipedia.org/wiki/Attention_(machine_learning)) layers; the course does not go into the architecture. The weights are **shared across time**: one network handles every step, and it is told which step it is on through its input $t$. It is not $T$ separate networks.
+
+**The schedule and variances.** The slides list the settings of Ho et al. (2020):
+
+- $\beta_t$ increases **linearly** from $\beta_1 = 10^{-4}$ to $\beta_T = 0.02$.
+- The reverse-step variance is set to $\sigma_t^2 = \beta_t$. A more general choice is a trainable full covariance matrix $\Sigma_\theta(x_t, t)$.
+- $T = 1000$ steps.
+- Fancier schedules for $\beta_t$ can reduce the loss further (Nichol and Dhariwal, 2021).
+
+These choices make each step small, which is what justifies the Gaussian reverse step of @sec-w10-reverse, and they make $\bar\alpha_T$ close to zero, which is what lets sampling start from $\mathcal N(0, I)$ (@sec-w10-marginal). Figure 2 plots the result. The product $\bar\alpha_{1000}$ comes out at about $4\times10^{-5}$, so the clean image keeps a weight of $\sqrt{\bar\alpha_{1000}}\approx0.006$ at the end of the chain.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: Design choices"}
+What the symbols stand for:
+
+- $\beta_1 = 10^{-4}$, $\beta_T = 0.02$: the first and last noise variances of the schedule.
+- $T = 1000$: the number of noising steps, and so the number of network calls per generated image.
+- $\sigma_t^2 = \beta_t$: the chosen reverse-step variance.
+- $\Sigma_\theta(x_t, t)$: the alternative of a learned covariance.
+
+Taking the equations apart:
+
+- Linear schedule: $\beta_t = 10^{-4} + (t-1)\cdot\dfrac{0.02 - 10^{-4}}{T-1}$, rising by the same amount every step.
+- $\sigma_t^2 = \beta_t$: the reverse step adds as much fresh noise as the forward step did.
+- $\bar\alpha_T = \prod_t(1-\beta_t)$: small because a thousand factors slightly below 1 multiply to almost nothing.
+
+A teaching example, reading the schedule at the middle step.
+
+- $\beta_{500} = 10^{-4} + 499\cdot\dfrac{0.0199}{999}\approx0.0001 + 0.00994 = 0.01004$.
+- With $\sigma_t^2 = \beta_t$, the fresh noise at step 500 has standard deviation $\sqrt{0.01004}\approx0.100$.
+- Image weight there (Figure 2): $\sqrt{\bar\alpha_{500}}\approx0.28$, noise weight $\sqrt{1-\bar\alpha_{500}}\approx0.96$.
+- Check: $0.28^2 + 0.96^2\approx0.08 + 0.92 = 1.00$, as the one-jump formula requires.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- A single network, told the step number, does all the denoising. It sees the step number because the right amount of noise to remove depends on how noisy the image is.
+- The schedule is a balance: steps small enough that each reverse step is close to Gaussian, and enough of them that the chain ends in pure noise. The price is a thousand network calls per generated image.
+:::
+
+## Comparison with VAEs {#sec-w10-vae}
+
+How does a diffusion model relate to the VAE of Week 7?
+
+```{=html}
+<div style="overflow-x:auto; margin:1.5rem 0;">
+<svg viewBox="0 0 640 350" width="100%" style="max-width:640px;display:block;margin:auto;font-family:Helvetica,'Helvetica Neue',Arial,sans-serif;" role="img" aria-label="Top, the VAE: a tall input box x feeds a trained encoder q phi of z given x, which narrows to a short latent box z, which feeds a trained decoder p theta of x given z, which widens to an output box x prime. Bottom, the diffusion model: a chain of equally tall boxes x0, x1, x2, dots, xT. Solid arrows run left to right and are labelled fixed. Dashed arrows run right to left and are labelled trained.">
+<text x="320" y="32" text-anchor="middle" font-size="24" font-weight="600" fill="#333">VAE and diffusion model</text>
+<defs><marker id="w10ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+<text x="20" y="66" font-size="16" font-weight="600" fill="#333">VAE</text>
+<rect x="30" y="76" width="46" height="76" rx="4" fill="#C6DEF1" stroke="#5795C7" stroke-width="1.6"/><text x="53.0" y="120.0" text-anchor="middle" font-size="18" font-weight="600" fill="#205279">x</text>
+<line x1="78" y1="114.0" x2="108" y2="114.0" stroke="#555" stroke-width="1.8" marker-end="url(#w10ah3)"/>
+<polygon points="110,76.0 250,97.0 250,131.0 110,152.0" fill="#C9E4DE" stroke="#57C7AE" stroke-width="1.6"/><text x="180.0" y="112.0" text-anchor="middle" font-size="16" font-weight="600" fill="#207965">encoder</text><text x="180.0" y="132.0" text-anchor="middle" font-size="14" fill="#207965">trained</text>
+<line x1="252" y1="114.0" x2="282" y2="114.0" stroke="#555" stroke-width="1.8" marker-end="url(#w10ah3)"/>
+<rect x="284" y="97.0" width="46" height="34" rx="4" fill="#F2C6DE" stroke="#C75794" stroke-width="1.6"/><text x="307.0" y="120.0" text-anchor="middle" font-size="18" font-weight="600" fill="#792051">z</text>
+<line x1="332" y1="114.0" x2="362" y2="114.0" stroke="#555" stroke-width="1.8" marker-end="url(#w10ah3)"/>
+<polygon points="364,97.0 504,76.0 504,152.0 364,131.0" fill="#F7D9C4" stroke="#C78557" stroke-width="1.6"/><text x="434.0" y="112.0" text-anchor="middle" font-size="16" font-weight="600" fill="#794520">decoder</text><text x="434.0" y="132.0" text-anchor="middle" font-size="14" fill="#794520">trained</text>
+<line x1="506" y1="114.0" x2="536" y2="114.0" stroke="#555" stroke-width="1.8" marker-end="url(#w10ah3)"/>
+<rect x="538" y="76" width="46" height="76" rx="4" fill="#C6DEF1" stroke="#5795C7" stroke-width="1.6"/><text x="561.0" y="120.0" text-anchor="middle" font-size="18" font-weight="600" fill="#205279">x'</text>
+<text x="307" y="178" text-anchor="middle" font-size="14" fill="#555">z is smaller than x</text>
+<text x="20" y="214" font-size="16" font-weight="600" fill="#333">Diffusion model</text>
+<rect x="30" y="226" width="46" height="76" rx="4" fill="#C6DEF1" stroke="#5795C7" stroke-width="1.6"/><text x="53.0" y="270.0" text-anchor="middle" font-size="18" font-weight="600" fill="#205279">x0</text>
+<rect x="150" y="226" width="46" height="76" rx="4" fill="#FAEDCB" stroke="#C7A857" stroke-width="1.6"/><text x="173.0" y="270.0" text-anchor="middle" font-size="18" font-weight="600" fill="#796020">x1</text>
+<rect x="270" y="226" width="46" height="76" rx="4" fill="#FAEDCB" stroke="#C7A857" stroke-width="1.6"/><text x="293.0" y="270.0" text-anchor="middle" font-size="18" font-weight="600" fill="#796020">x2</text>
+<text x="430" y="270" text-anchor="middle" font-size="22" fill="#555">. . .</text>
+<rect x="538" y="226" width="46" height="76" rx="4" fill="#F2C6DE" stroke="#C75794" stroke-width="1.6"/><text x="561.0" y="270.0" text-anchor="middle" font-size="18" font-weight="600" fill="#792051">xT</text>
+<line x1="78" y1="250" x2="148" y2="250" stroke="#555" stroke-width="1.8" marker-end="url(#w10ah3)"/>
+<line x1="148" y1="278" x2="78" y2="278" stroke="#555" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#w10ah3)"/>
+<line x1="198" y1="250" x2="268" y2="250" stroke="#555" stroke-width="1.8" marker-end="url(#w10ah3)"/>
+<line x1="268" y1="278" x2="198" y2="278" stroke="#555" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#w10ah3)"/>
+<line x1="318" y1="250" x2="388" y2="250" stroke="#555" stroke-width="1.8" marker-end="url(#w10ah3)"/>
+<line x1="388" y1="278" x2="318" y2="278" stroke="#555" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#w10ah3)"/>
+<line x1="472" y1="250" x2="536" y2="250" stroke="#555" stroke-width="1.8" marker-end="url(#w10ah3)"/>
+<line x1="536" y1="278" x2="472" y2="278" stroke="#555" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#w10ah3)"/>
+<text x="113" y="244" text-anchor="middle" font-size="14" fill="#555">fixed</text>
+<text x="113" y="296" text-anchor="middle" font-size="14" fill="#555">trained</text>
+<text x="307" y="330" text-anchor="middle" font-size="14" fill="#555">every xt has the same size as x0</text>
+</svg>
+</div>
+```
+
+**Figure 3.** Redrawn from the lecture's comparison slide. Top: a VAE encodes $x$ to a short code $z$ and decodes it back, with both halves trained. Bottom: a diffusion model's "encoder" is the fixed forward chain and its "decoder" the trained reverse chain, and every latent $x_t$ is as large as the image.
+
+The slides list four points:
+
+| | VAE (Week 7) | Diffusion model |
+| --- | --- | --- |
+| Where the latent ends up | isotropic Gaussian $\mathcal N(0, I)$ | isotropic Gaussian $\mathcal N(0, I)$ |
+| Size of the latent | smaller than the input ($M < D$) | the same as the input ($x_t\in\mathbb R^d$) |
+| Encoder | $q_\phi(z\mid x)$, **trained** | the forward process, **fixed** |
+| Decoder | $p_\theta(x\mid z)$, trained | the reverse process, trained |
+
+Both are trained with the same objective, the ELBO (@sec-w10-bound). The VAE decodes in one network call; the diffusion model decodes in $T$ small steps.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: Comparison with VAEs"}
+Key terms:
+
+- **Isotropic Gaussian**: $\mathcal N(0, I)$, the same independent spread in every direction. Both models generate by decoding a draw from it.
+- **Latent dimension**: the length of the latent vector, $M$ for a VAE and $d$ for a diffusion model.
+- **Fixed vs trained encoder**: whether the map from data to latent has parameters to fit.
+
+Taking the comparison apart:
+
+- Same prior: both models start generation from standard Gaussian noise.
+- Different latent size: a VAE compresses; a diffusion model does not.
+- Different encoder: the VAE learns its encoder; the diffusion model writes it down.
+- Same objective: both maximize an ELBO, with the encoder as the approximate posterior.
+
+A teaching example, the 8-by-8 image of Figure 1.
+
+- A VAE with the $M = 2$ latent space of Week 7's tutorial plots (@sec-w7-tut) would encode its 64 pixels into 2 numbers, then decode with one network call.
+- The diffusion model's latent $x_T$ has 64 numbers, as do all of $x_1,\dots,x_{999}$, and decoding takes $T = 1000$ calls of $\epsilon_\theta$.
+- Check: in both, generation starts from a draw of $\mathcal N(0, I)$: of length 2 for the VAE, of length 64 for the diffusion model.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- A diffusion model is a VAE with three changes: the encoder is a fixed noising recipe, the latent is as big as the image, and decoding happens in many small steps instead of one.
+- Fixing the encoder means only the decoder has to be learned, at the cost of slow generation.
+:::
+
+## Conditional generation {#sec-w10-cond}
+
+The text-to-image examples follow a written caption. The model built so far generates images with no say over what they show. How do we steer it?
+
+Suppose we want to generate an image $x_0$ that matches some **condition** $y$: a class label such as "dog", or a caption. The training data are now pairs $(x_0, y)$. The slides show two more examples (from Midjourney and DALL·E 3) generated from captions.
+
+The change goes entirely into the reverse process. The forward process still just adds noise to $x_0$ and never looks at $y$. The reverse process gets $y$ as an extra input at every step:
+
+::: {.definition-block}
+**Definition.** A **conditional diffusion model** has the reverse process
+$$
+\begin{aligned}
+p_\theta(x_{0:T}\mid y) &= p(x_T)\prod_{t=1}^Tp_\theta(x_{t-1}\mid x_t, y),\\
+p_\theta(x_{t-1}\mid x_t, y) &= \mathcal N\big(\mu_\theta(x_t, t, y),\ \Sigma_\theta(x_t, t, y)\big),
+\end{aligned}
+$$
+with $p(x_T) = \mathcal N(0, I)$ as before.
+:::
+
+The loss has the same shape as in @sec-w10-split, with $y$ added to every reverse step:
+
+$$
+\begin{aligned}
+L = \mathbb E_q\Big[&l_T + \sum_{t\ge2}\mathrm{KL}\big(q(x_{t-1}\mid x_t, x_0)\,\|\,p_\theta(x_{t-1}\mid x_t, y)\big)\\
+&- \log p_\theta(x_0\mid x_1, y)\Big].
+\end{aligned}
+$$
+
+The targets $q(x_{t-1}\mid x_t, x_0)$ are unchanged, because the forward process ignores $y$. All the derivations of @sec-w10-posterior and @sec-w10-eps go through with $\epsilon_\theta(x_t, t, y)$ in place of $\epsilon_\theta(x_t, t)$.
+
+How to feed $y$ into the U-Net is a design question the slides leave open: different kinds of condition (labels, images, captions) use different techniques.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: Conditional generation"}
+What the symbols stand for:
+
+- $y$: the condition, such as a class label or a caption, given with each training image.
+- $p_\theta(x_{t-1}\mid x_t, y)$: a reverse step that can see the condition.
+- $\mu_\theta(x_t, t, y)$, $\Sigma_\theta(x_t, t, y)$: the network's mean and covariance, now with $y$ as an extra input.
+
+Taking the equations apart:
+
+- $p(x_T)$: generation still starts from plain noise, which carries no information about $y$.
+- $\prod_t p_\theta(x_{t-1}\mid x_t, y)$: every reverse step sees $y$, so the condition can steer every step.
+- $q(x_{t-1}\mid x_t, x_0)$ in the loss: unchanged, because the forward process never looks at $y$.
+
+A teaching example, how a condition sharpens the reverse step. Reuse the two-image data set of @sec-w10-reverse: pixels $+1$ and $-1$, one forward step with $\beta_1 = 0.36$, observed $x_1 = 0.4$. Now label the images $y$ = "bright" for $+1$ and $y$ = "dark" for $-1$.
+
+- Without the label: $q(x_0 = +1\mid x_1 = 0.4)\approx0.86$, so the reverse step is uncertain.
+- With $y$ = "bright": only the image $+1$ has this label, so $q(x_0 = +1\mid x_1 = 0.4, y) = 1$.
+- With $y$ = "dark": the same $x_1 = 0.4$ must have come from $-1$, even though that image was much less likely without the label.
+- Check: the forward step $q(x_1\mid x_0)$ was the same in all three cases; only the reverse step changed. That is why conditioning lives in the reverse process.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- To make a diffusion model follow a label or caption, we give that condition to the denoiser at every step. The noising process does not change, and neither does the shape of the loss.
+- The condition matters only in the reverse direction, because knowing what the image is supposed to show changes our guess of where a noisy image came from.
+:::
+
+## Classifier guidance and classifier-free guidance {#sec-w10-guidance}
+
+A conditional model may still produce images that follow the condition only loosely. Can we push harder toward $y$?
+
+### Classifier guidance
+
+The idea is to train a separate **[classifier](https://en.wikipedia.org/wiki/Statistical_classification)** $p_\phi(y\mid x_t)$, which predicts the label from a noisy image, and use its **[gradient](https://en.wikipedia.org/wiki/Gradient)** with respect to the image. The gradient $\nabla_{x_t}\log p_\phi(y\mid x_t)$ is the direction in pixel space that makes the classifier more confident that $x_t$ shows $y$. The slides say we "incorporate its log-gradient into the score with a scale $s$".
+
+::: {.definition-block}
+**Definition.** The **score** of a distribution $p(x)$, in the diffusion literature, is the gradient of its log-density with respect to the data, $\nabla_x\log p(x)$: the direction in which the density increases fastest. (This differs from the score of classical statistics, which is a gradient with respect to the parameters.)
+:::
+
+The noise prediction is closely tied to a score. From @sec-w10-marginal, $q(x_t\mid x_0) = \mathcal N(\sqrt{\bar\alpha_t}\,x_0, (1-\bar\alpha_t)I)$, whose score is
+$$\nabla_{x_t}\log q(x_t\mid x_0) = -\frac{x_t - \sqrt{\bar\alpha_t}\,x_0}{1-\bar\alpha_t} = -\frac{\epsilon}{\sqrt{1-\bar\alpha_t}}.$$
+So "which noise was added" and "which direction leads back toward the data" are the same information, up to a factor. Adding a classifier's log-gradient to a step therefore tilts the denoising direction toward images of class $y$.
+
+The algorithm on the slide is from Dhariwal and Nichol (2021), the paper on classifier-guided diffusion; the slide's citation points to the same authors' other 2021 paper on improved DDPMs, which is the one listed in its references.
+
+::: {.algorithm}
+**Classifier-guided sampling** (given a diffusion model $\mu_\theta(x_t), \Sigma_\theta(x_t)$, a classifier $p_\phi(y\mid x_t)$, and a gradient scale $s$)
+
+Input: a class label $y$ and a scale $s$.
+
+1. Draw $x_T\sim\mathcal N(0, I)$.
+2. For $t = T,\dots,1$:
+   a. Compute $\mu, \Sigma \leftarrow \mu_\theta(x_t), \Sigma_\theta(x_t)$.
+   b. Draw $x_{t-1}\sim\mathcal N\big(\mu + s\,\Sigma\,\nabla_{x_t}\log p_\phi(y\mid x_t),\ \Sigma\big)$.
+3. Return $x_0$.
+:::
+
+The only change from ordinary sampling is the shift of the mean by $s\,\Sigma\,\nabla_{x_t}\log p_\phi(y\mid x_t)$. The covariance $\Sigma$ scales the shift to the step's own noise level, and $s$ sets how hard to push.
+
+### Classifier-free guidance
+
+Training a separate classifier that works on noisy images is extra work. The alternative on the slides is to **train a conditional and an unconditional diffusion model** at the same time, and get an *implicit* classifier from them through Bayes' theorem:
+
+$$p(y\mid x_t) = \frac{p(x_t\mid y)\,p(y)}{p(x_t)}\ \propto_y\ \frac{p(x_t\mid y)}{p(x_t)}.$$
+
+The symbol $\propto_y$ means "proportional, as a function of $x_t$, for fixed $y$": the factor $p(y)$ does not depend on $x_t$, so it disappears when we differentiate with respect to $x_t$. Taking logs and gradients,
+
+::: {.boxed-eq}
+$$\nabla_{x_t}\log p(y\mid x_t) = \nabla_{x_t}\log p(x_t\mid y) - \nabla_{x_t}\log p(x_t).$$
+:::
+
+The classifier's gradient is the conditional model's score minus the unconditional model's score. Both are things diffusion models estimate, through their noise predictions. So the guidance direction comes from the two diffusion models, with no classifier trained at all.
+
+### Quality against diversity
+
+The slides show dog images from one class sampled with $s = 0$ (no guidance), $s = 1$ and $s = 3$. With $s = 0$ the samples vary a lot in pose, background and how clearly they show the class. As $s$ grows, each image shows the class more clearly, and the samples look more and more alike. Guidance trades **diversity** for **sample quality**: a larger $s$ concentrates the samples on images the classifier is most confident about.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: Classifier guidance and classifier-free guidance"}
+What the symbols stand for:
+
+- $p_\phi(y\mid x_t)$: a classifier, trained to predict the label from a noisy image.
+- $\nabla_{x_t}\log p_\phi(y\mid x_t)$: the pixel-space direction that makes label $y$ more likely.
+- $s$: the guidance scale, chosen by us; $s = 0$ means no guidance.
+- $\mu$, $\Sigma$: the unguided reverse step's mean and covariance.
+- $\nabla_{x_t}\log p(x_t\mid y)$, $\nabla_{x_t}\log p(x_t)$: the scores of the conditional and unconditional models.
+
+Taking the equations apart:
+
+- $\mu + s\,\Sigma\,\nabla\log p_\phi$: start from the ordinary denoising mean, then move it toward images of class $y$.
+- $-\epsilon/\sqrt{1-\bar\alpha_t}$: the score of a one-jump distribution is the negative noise, rescaled. Noise prediction and score are two views of the same thing.
+- $p(y\mid x_t)\propto_y p(x_t\mid y)/p(x_t)$: Bayes' theorem with the $x_t$-free factor $p(y)$ dropped.
+- $\nabla\log p(x_t\mid y) - \nabla\log p(x_t)$: the classifier direction, as a difference of two scores.
+
+A teaching example, one guided step and one implicit classifier, in one pixel.
+
+- Guided step: suppose $\mu = 0.5$, $\Sigma = 0.25$, $\nabla_{x_t}\log p_\phi(y\mid x_t) = 0.4$. With $s = 2$ the mean becomes $0.5 + 2\cdot0.25\cdot0.4 = 0.7$; with $s = 0$ it stays $0.5$.
+- Score of a jump: in the two-step chain, $q(x_2\mid x_0 = 1) = \mathcal N(0.6, 0.64)$ and $x_2 = 1.0$, so the score is $-(1.0 - 0.6)/0.64 = -0.625$. From the noise: $-0.5/\sqrt{0.64} = -0.625$. Same.
+- Implicit classifier: if the conditional score is $-1.0$ and the unconditional score is $-1.5$, the classifier gradient is $-1.0 - (-1.5) = 0.5$. Positive: moving the pixel up makes $y$ more likely.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- Guidance nudges every denoising step toward images that clearly show the requested label. The scale $s$ sets how hard: a bigger push gives more faithful but less varied images.
+- The push direction can come from a separate classifier, or for free from Bayes' theorem as the difference between a conditional and an unconditional diffusion model.
+:::
+
+## Applications and the generative trilemma {#sec-w10-tradeoffs}
+
+What else can the condition be, and how do diffusion models compare with the other generative models?
+
+**Conditioning on images.** The condition does not have to be a caption. The slides show results from Palette (Saharia et al., 2022), where $y$ is itself an image and the model generates a related image:
+
+- **Colorization**: from a greyscale photo, generate a colour version.
+- **[Inpainting](https://en.wikipedia.org/wiki/Inpainting)**: from a photo with a region blanked out, fill in the missing region.
+- **Uncropping**: from part of a photo, extend it beyond its edges.
+- **JPEG restoration**: from a heavily compressed photo, generate a clean one.
+
+In each case the training pairs $(x_0, y)$ are easy to make: take a photo $x_0$ and damage it to get $y$.
+
+**The generative learning trilemma.** The slides close with a diagram from Xiao et al. (2021) of three properties we would like a generative model to have, and which families achieve which pair:
+
+| Family | Fast sampling | High-quality samples | Mode coverage / diversity |
+| --- | --- | --- | --- |
+| Generative adversarial networks | yes | yes | weak |
+| Denoising diffusion models | weak | yes | yes |
+| Variational autoencoders, normalizing flows | yes | weak | yes |
+
+**Mode coverage** means the samples cover all the kinds of data in the training set, rather than a few favourite ones. Diffusion models score well on quality and coverage, and their weak point is speed: sampling needs $T$ network calls in sequence (@sec-w10-sample). The slides add that work on accelerating diffusion models over the past few years has substantially eased this trilemma.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: Applications and the generative trilemma"}
+Key terms:
+
+- **Image-to-image conditioning**: the condition $y$ is an image, as in colorization, inpainting, uncropping and JPEG restoration.
+- **Sample quality**: how realistic each generated image is.
+- **Mode coverage (diversity)**: whether the samples cover every kind of image in the data.
+- **Fast sampling**: few network calls per generated image.
+
+Taking the trilemma apart:
+
+- GANs: one network call per image, realistic images, but may produce only some kinds of data.
+- Diffusion models: realistic and varied, but many network calls per image.
+- VAEs and flows: fast and varied, but less realistic samples.
+
+A teaching example, counting the cost of one image with the settings of @sec-w10-design.
+
+- A VAE decoder (Week 7) makes an image in 1 network call.
+- The diffusion sampler makes one in $T = 1000$ calls of $\epsilon_\theta$, which must run in order, because each step needs the previous step's output.
+- With classifier-free guidance, each step evaluates both a conditional and an unconditional model, so the count becomes $2\cdot1000 = 2000$ evaluations.
+- Check: this sequential cost is the "fast sampling" corner that diffusion models give up in the trilemma.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- The condition can be anything we can pair with images, including another image, which makes tasks like inpainting and colorization conditional generation problems.
+- No generative family is fast, realistic and diverse all at once. Diffusion models buy quality and diversity with slow, step-by-step sampling.
+:::
+
+## Summary {#sec-summary10}
+
+::: {.callout-note}
+**Key takeaways from Week 10:**
+
+- **Two processes.** The forward process $q(x_t\mid x_{t-1}) = \mathcal N(\sqrt{1-\beta_t}\,x_{t-1}, \beta_tI)$ is a fixed Markov chain that turns an image into noise. The reverse process $p_\theta(x_{t-1}\mid x_t) = \mathcal N(\mu_\theta(x_t, t), \sigma_t^2I)$ is learned and turns noise into an image.
+- **One-jump formula.** $x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$, because independent Gaussian noises add in variance. With $\bar\alpha_T\approx0$, $x_T$ is standard Gaussian noise.
+- **Training is variational.** The negative ELBO $L$, with $x_{1:T}$ as latents and the fixed forward process as the encoder, splits into one KL per step. Conditioning on $x_0$ makes each target $q(x_{t-1}\mid x_t, x_0)$ a Gaussian found by completing the square, and each KL a squared distance between means.
+- **Predict the noise.** Writing $\tilde\mu = \frac{1}{\sqrt{\alpha_t}}(x_t - \frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon)$ turns training into regression of $\epsilon_\theta(x_t, t)$ onto $\epsilon$. Ho et al. drop the step weights and minimize $\lVert\epsilon_\theta - \epsilon\rVert^2$.
+- **Sampling** runs the learned chain from $\mathcal N(0, I)$ for $T = 1000$ steps, which makes it slow. A diffusion model is like a VAE with a fixed encoder, a full-size latent, and many decoding steps.
+- **Conditioning and guidance.** Feeding $y$ to the denoiser gives conditional generation. Classifier guidance shifts each step's mean by $s\Sigma\nabla\log p_\phi(y\mid x_t)$; classifier-free guidance gets the same gradient as a difference of conditional and unconditional scores. Larger $s$ trades diversity for quality.
+:::
+
+**Next week:** not yet in these notes.
+
+## Quick self-check
+
+If you can explain, using only "shrink," "add noise," and "variances add," why any $x_t$ can be made from $x_0$ in one draw; using only "clean image," "Gaussian," and "squared distance," why each training term is easy to compute; and using only "noise," "regression," and "one step at a time," how a diffusion model is trained and how it generates, you have understood the core of Week 10.
+
+## High-level overview {#sec-overview10}
+
+This section retells each part of the week in plain language and without formulas, using the lecture's own examples. Read it before the chapter for orientation, or after it as a review.
+
+**The idea (@sec-w10-gen).** Turning a picture into static is easy: keep adding a little noise. A diffusion model learns to run that film backwards, so that starting from static it can produce a new picture.
+
+**The forward process (@sec-w10-forward, @sec-w10-marginal).** Each noising step fades the picture slightly and sprinkles in a little random noise. Because all the noise is bell-shaped, a thousand small sprinkles add up to one big sprinkle, so we can jump to any point of the film in one move. At the end, nothing of the picture remains.
+
+**The reverse process (@sec-w10-reverse).** Going backwards exactly would require knowing what all possible pictures look like, which is the thing we are trying to learn. Because each forward step is tiny, each backward step is close to a bell curve, so we let a network predict the centre of that bell curve.
+
+**Training (@sec-w10-bound to @sec-w10-eps).** The training objective is the same lower bound as for the VAE, with the noisy pictures as the hidden variables. It breaks into one comparison per step, and each comparison is easy because, if we know the original picture, the previous step is a bell curve we can write down. In the end, training reduces to a quiz: here is a picture with a known amount of noise added; what was the noise?
+
+**Sampling and practice (@sec-w10-sample, @sec-w10-design).** To make a new picture, start from static and run the network a thousand times, each time removing a bit of predicted noise and adding a bit of fresh noise. One network handles every step, told which step it is on.
+
+**Compared with the VAE (@sec-w10-vae).** A diffusion model is a VAE whose encoder is just "add noise", whose hidden code is as big as the picture, and whose decoder works in many small steps.
+
+**Steering (@sec-w10-cond, @sec-w10-guidance).** To make pictures of a requested kind, give the label or caption to the denoiser at every step. To follow the request more strictly, nudge each step toward pictures that a classifier, or the difference between a labelled and an unlabelled model, says fit the request. Nudging harder gives more faithful but more alike pictures.
+
+**Trade-offs (@sec-w10-tradeoffs).** The condition can be another picture, which turns tasks like filling in a missing region into generation. Diffusion models make realistic and varied pictures, and pay for it with slow, step-by-step generation.

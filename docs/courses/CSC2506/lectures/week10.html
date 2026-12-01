@@ -1,0 +1,2444 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.10.18">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Week 10: Diffusion Models – CSC412/2506: Probabilistic Machine Learning notes</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<link href="../glossary.html" rel="next">
+<link href="../lectures/week09-practice.html" rel="prev">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-bb62276ab45c84d9efd712f51ff97b5a.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-ce0958bf53307a1b0bb60f85d87db72f.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;600&amp;family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&amp;display=swap" rel="stylesheet">
+
+  <script>window.backupDefine = window.define; window.define = undefined;</script><script src="https://cdn.jsdelivr.net/npm/katex@latest/dist/katex.min.js"></script>
+  <script>document.addEventListener("DOMContentLoaded", function () {
+ var mathElements = document.getElementsByClassName("math");
+ var macros = [];
+ for (var i = 0; i < mathElements.length; i++) {
+  var texText = mathElements[i].firstChild;
+  if (mathElements[i].tagName == "SPAN") {
+   katex.render(texText.data, mathElements[i], {
+    displayMode: mathElements[i].classList.contains('display'),
+    throwOnError: false,
+    macros: macros,
+    fleqn: false
+   });
+}}});
+  </script>
+  <script>window.define = window.backupDefine; window.backupDefine = undefined;</script><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@latest/dist/katex.min.css">
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../styles/custom.css">
+</head>
+
+<body class="nav-sidebar floating quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../lectures/week10.html"><span class="chapter-title">Week 10: Diffusion Models</span></a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="../">CSC412/2506: Probabilistic Machine Learning notes</a> 
+        <div class="sidebar-tools-main">
+    <a href="https://amcwong.github.io/amcw-claude-code-workflow/" title="All course notes" class="quarto-navigation-tool px-1" aria-label="All course notes"><i class="bi bi-house-door"></i></a>
+</div>
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../index.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">CSC412/2506 Probabilistic Machine Learning</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week01.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 1: Introduction and Probabilistic Models</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week01-practice.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 1 practice: Introduction and probabilistic models</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week02.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 2: Decision Theory and Graphical Models</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week02-practice.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 2 practice: Decision theory and graphical models</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week03.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 3: Markov Random Fields and Exact Inference</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week03-practice.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 3 practice: Markov random fields and exact inference</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week04.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 4: Message Passing and Monte Carlo</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week04-practice.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 4 practice: Message passing and Monte Carlo</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week05.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 5: Sampling with MCMC</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week05-practice.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 5 practice: Sampling with MCMC</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week06.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 6: HMMs and Variational Inference I</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week06-practice.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 6 practice: HMMs and Variational Inference I</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week07.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 7: Variational Inference II and VAEs</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week07-practice.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 7 practice: Variational Inference II and VAEs</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/midterm-practice.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Midterm practice: Weeks 1–6</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week08.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 8: EM Algorithm and Probabilistic PCA</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week08-practice.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 8 practice: EM Algorithm and Probabilistic PCA</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week09.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 9: Bayesian Linear Regression and Gaussian Processes</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week09-practice.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Week 9 practice: Bayesian Linear Regression and Gaussian Processes</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/week10.html" class="sidebar-item-text sidebar-link active"><span class="chapter-title">Week 10: Diffusion Models</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../glossary.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Glossary</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#sec-w10-gen" id="toc-sec-w10-gen" class="nav-link active" data-scroll-target="#sec-w10-gen">Generative modelling and diffusion</a></li>
+  <li><a href="#sec-w10-forward" id="toc-sec-w10-forward" class="nav-link" data-scroll-target="#sec-w10-forward">The forward process</a></li>
+  <li><a href="#sec-w10-marginal" id="toc-sec-w10-marginal" class="nav-link" data-scroll-target="#sec-w10-marginal">Jumping to any step</a>
+  <ul class="collapse">
+  <li><a href="#sec-w10-sumgauss" id="toc-sec-w10-sumgauss" class="nav-link" data-scroll-target="#sec-w10-sumgauss">A prerequisite: adding independent Gaussian noise</a></li>
+  <li><a href="#collapsing-the-chain" id="toc-collapsing-the-chain" class="nav-link" data-scroll-target="#collapsing-the-chain">Collapsing the chain</a></li>
+  <li><a href="#the-end-of-the-chain-is-white-noise" id="toc-the-end-of-the-chain-is-white-noise" class="nav-link" data-scroll-target="#the-end-of-the-chain-is-white-noise">The end of the chain is white noise</a></li>
+  </ul></li>
+  <li><a href="#sec-w10-reverse" id="toc-sec-w10-reverse" class="nav-link" data-scroll-target="#sec-w10-reverse">The reverse process</a></li>
+  <li><a href="#sec-w10-bound" id="toc-sec-w10-bound" class="nav-link" data-scroll-target="#sec-w10-bound">The variational bound</a></li>
+  <li><a href="#sec-w10-split" id="toc-sec-w10-split" class="nav-link" data-scroll-target="#sec-w10-split">Splitting the bound into one KL per step</a></li>
+  <li><a href="#sec-w10-posterior" id="toc-sec-w10-posterior" class="nav-link" data-scroll-target="#sec-w10-posterior">The reverse step given the clean image</a>
+  <ul class="collapse">
+  <li><a href="#the-kl-term-becomes-a-squared-distance" id="toc-the-kl-term-becomes-a-squared-distance" class="nav-link" data-scroll-target="#the-kl-term-becomes-a-squared-distance">The KL term becomes a squared distance</a></li>
+  </ul></li>
+  <li><a href="#sec-w10-eps" id="toc-sec-w10-eps" class="nav-link" data-scroll-target="#sec-w10-eps">Predicting the noise</a>
+  <ul class="collapse">
+  <li><a href="#the-training-objective" id="toc-the-training-objective" class="nav-link" data-scroll-target="#the-training-objective">The training objective</a></li>
+  </ul></li>
+  <li><a href="#sec-w10-sample" id="toc-sec-w10-sample" class="nav-link" data-scroll-target="#sec-w10-sample">Generating samples</a></li>
+  <li><a href="#sec-w10-design" id="toc-sec-w10-design" class="nav-link" data-scroll-target="#sec-w10-design">Design choices</a></li>
+  <li><a href="#sec-w10-vae" id="toc-sec-w10-vae" class="nav-link" data-scroll-target="#sec-w10-vae">Comparison with VAEs</a></li>
+  <li><a href="#sec-w10-cond" id="toc-sec-w10-cond" class="nav-link" data-scroll-target="#sec-w10-cond">Conditional generation</a></li>
+  <li><a href="#sec-w10-guidance" id="toc-sec-w10-guidance" class="nav-link" data-scroll-target="#sec-w10-guidance">Classifier guidance and classifier-free guidance</a>
+  <ul class="collapse">
+  <li><a href="#classifier-guidance" id="toc-classifier-guidance" class="nav-link" data-scroll-target="#classifier-guidance">Classifier guidance</a></li>
+  <li><a href="#classifier-free-guidance" id="toc-classifier-free-guidance" class="nav-link" data-scroll-target="#classifier-free-guidance">Classifier-free guidance</a></li>
+  <li><a href="#quality-against-diversity" id="toc-quality-against-diversity" class="nav-link" data-scroll-target="#quality-against-diversity">Quality against diversity</a></li>
+  </ul></li>
+  <li><a href="#sec-w10-tradeoffs" id="toc-sec-w10-tradeoffs" class="nav-link" data-scroll-target="#sec-w10-tradeoffs">Applications and the generative trilemma</a></li>
+  <li><a href="#sec-summary10" id="toc-sec-summary10" class="nav-link" data-scroll-target="#sec-summary10">Summary</a></li>
+  <li><a href="#quick-self-check" id="toc-quick-self-check" class="nav-link" data-scroll-target="#quick-self-check">Quick self-check</a></li>
+  <li><a href="#sec-overview10" id="toc-sec-overview10" class="nav-link" data-scroll-target="#sec-overview10">High-level overview</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title"><span class="chapter-title">Week 10: Diffusion Models</span></h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<style>#title-block-header { display: none; }</style>
+<div class="lecture-header">
+  <h1>Week 10: Diffusion Models</h1>
+</div>
+<p><strong>Overview.</strong> Week 7 built a <strong>generative model</strong>, the variational autoencoder (VAE): a model we can draw brand-new data from, trained by maximizing the ELBO. This week builds a second one, the <strong><a href="https://en.wikipedia.org/wiki/Diffusion_model">diffusion model</a></strong>, the kind of model behind current text-to-image systems. A diffusion model uses two processes. The <strong>forward process</strong> takes an image and adds a little Gaussian noise, over and over, until nothing is left but noise; it is fixed and has nothing to learn. The <strong>reverse process</strong> starts from pure noise and removes a little noise at a time until an image appears; it is a neural network, and it is what we train. The training objective is the ELBO of Week 7 again, with the noisy images <span class="math inline">x_1,\dots,x_T</span> playing the role of the latent variable. Three earlier tools turn it into a simple loss: the reparameterization of a Gaussian (Week 7), the closed-form KL divergence between Gaussians (Week 7), and completing the square (Week 9). The final loss asks the network to guess which noise was added to an image. The second half of the lecture makes generation follow a label or caption (conditional generation and guidance) and compares diffusion models with the other generative models.</p>
+<p>The slides for this lecture are labelled <strong>“Week 12”</strong>, because the course numbers calendar weeks. As in Weeks 8 and 9, these notes number lectures in order, so this is Week 10 here. The core derivation follows Ho, Jain and Abbeel, <em>Denoising diffusion probabilistic models</em> (2020), cited on the slides.</p>
+<p>Skipped: the title slide. The example images on slides 3, 23, 28 and 29 are described in words, not reproduced. The closing summary slide is folded into <a href="#sec-summary10" class="quarto-xref"><span>Summary</span></a>, and the references slide into the citations in the text.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Notation used in this chapter.</strong> A data point <span class="math inline">x_0</span> is one image, written as a vector of <span class="math inline">d</span> pixel values, <span class="math inline">x_0\in\mathbb R^d</span> (the slides do not name the length; we call it <span class="math inline">d</span>). The subscript <span class="math inline">t = 0, 1, \dots, T</span> counts <strong>steps of the chain</strong>, not data points: <span class="math inline">x_t</span> is the image after <span class="math inline">t</span> rounds of noising, and <span class="math inline">x_{1:T}</span> is shorthand for the whole list <span class="math inline">x_1,\dots,x_T</span>. The letter <span class="math inline">q</span> is used for everything fixed: the forward process, and also the data distribution <span class="math inline">q(x_0)</span>. The letter <span class="math inline">p_\theta</span> is the learned reverse process with network weights <span class="math inline">\theta</span>. When a Gaussian over vectors is written with a scalar variance, as in <span class="math inline">\mathcal N(\mu, \sigma^2)</span>, the covariance is <span class="math inline">\sigma^2I</span>: each pixel gets independent noise of variance <span class="math inline">\sigma^2</span>. This week <span class="math inline">\alpha_t</span> means <span class="math inline">1-\beta_t</span>, unrelated to Week 9’s prior precision <span class="math inline">\alpha</span>; <span class="math inline">\sigma_t</span> is a standard deviation, not the sigmoid; and <span class="math inline">y</span> is a label or caption we condition on, not a regression target. Bold symbols on the slides are written plain here, as in earlier weeks.</p>
+</div>
+</div>
+<section id="sec-w10-gen" class="level2">
+<h2 class="anchored" data-anchor-id="sec-w10-gen">Generative modelling and diffusion</h2>
+<p>How can a model produce a new image that looks like it came from the training set but is not a copy of any training image?</p>
+<div class="definition-block">
+<p><strong>Definition.</strong> A <strong><a href="https://en.wikipedia.org/wiki/Generative_model">generative model</a></strong> of data <span class="math inline">x</span> is a probability distribution <span class="math inline">p_\theta(x)</span>, fitted to training data, that we can <strong>sample</strong> from. Each sample is a new data point.</p>
+</div>
+<p>The slides list the common families:</p>
+<ul>
+<li><strong><a href="https://en.wikipedia.org/wiki/Variational_autoencoder">Variational autoencoders</a></strong> (Week 7, <a href="week07.html#sec-w7-vae" class="quarto-xref"><span>Variational autoencoders</span></a>): draw a short code <span class="math inline">z</span> from <span class="math inline">\mathcal N(0, I)</span>, then decode it into an image.</li>
+<li><strong><a href="https://en.wikipedia.org/wiki/Generative_adversarial_network">Generative adversarial networks</a></strong> (GANs): a generator network trained against a second network that tries to tell its output from real data. The course does not cover them.</li>
+<li><strong><a href="https://en.wikipedia.org/wiki/Flow-based_generative_model">Flow-based models</a></strong>: an invertible network that turns simple noise into data. Also not covered.</li>
+<li><strong>Diffusion models</strong>, today’s topic.</li>
+</ul>
+<p>The slides open with images produced by text-to-image diffusion systems (DALL·E 3 and Stable Diffusion 3), each generated from a one-sentence text prompt. We return to how a prompt steers the model in <a href="#sec-w10-cond" class="quarto-xref"><span>Conditional generation</span></a>. First we need the model that generates images with no prompt at all.</p>
+<p>A diffusion model uses <strong>two processes</strong>, run in opposite directions along a chain of increasingly noisy images <span class="math inline">x_0, x_1, \dots, x_T</span>:</p>
+<ol type="1">
+<li>The <strong>forward process</strong> starts from a real image <span class="math inline">x_0</span> and keeps adding noise. After enough steps the image is pure noise. This direction is fixed: it is a recipe we write down, not something we learn.</li>
+<li>The <strong>reverse process</strong> starts from pure noise and keeps <strong>denoising</strong> it, a little at a time, until an image appears. This direction is learned.</li>
+</ol>
+<p>Once the reverse process is trained, generating an image means drawing pure noise and running the reverse process to the end.</p>
+<div style="overflow-x:auto; margin:1.5rem 0;">
+<svg viewbox="0 0 640 300" width="100%" style="max-width:640px;display:block;margin:auto;font-family:Helvetica,'Helvetica Neue',Arial,sans-serif;" role="img" aria-label="Five small 8 by 8 pixel images in a row, at steps t = 0, 100, 250, 500 and 1000 of the forward process. At t = 0 the image is a clean white X on black. The X fades as noise is added and is invisible at t = 1000, which is pure noise. A solid arrow above the row points right, labelled forward process q, adds noise, fixed. A dashed arrow below points left, labelled reverse process p theta, removes noise, learned.">
+<text x="320" y="32" text-anchor="middle" font-size="24" font-weight="600" fill="#333">Forward and reverse processes</text>
+<defs><marker id="w10ah" viewbox="0 0 10 10" refx="9" refy="5" markerwidth="7" markerheight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"></path></marker></defs>
+<line x1="40" y1="80" x2="590" y2="80" stroke="#555" stroke-width="2" marker-end="url(#w10ah)"></line>
+<text x="315" y="70" text-anchor="middle" font-size="16" fill="#333">forward process q: add noise (fixed)</text>
+<rect x="30" y="105" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="40" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="50" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="60" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="70" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="80" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="90" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="100" y="105" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="30" y="115" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="40" y="115" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="50" y="115" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="60" y="115" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="70" y="115" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="80" y="115" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="90" y="115" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="100" y="115" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="30" y="125" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="40" y="125" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="50" y="125" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="60" y="125" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="70" y="125" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="80" y="125" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="90" y="125" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="100" y="125" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="30" y="135" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="40" y="135" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="50" y="135" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="60" y="135" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="70" y="135" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="80" y="135" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="90" y="135" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="100" y="135" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="30" y="145" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="40" y="145" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="50" y="145" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="60" y="145" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="70" y="145" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="80" y="145" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="90" y="145" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="100" y="145" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="30" y="155" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="40" y="155" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="50" y="155" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="60" y="155" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="70" y="155" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="80" y="155" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="90" y="155" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="100" y="155" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="30" y="165" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="40" y="165" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="50" y="165" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="60" y="165" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="70" y="165" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="80" y="165" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="90" y="165" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="100" y="165" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="30" y="175" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="40" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="50" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="60" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="70" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="80" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="90" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="100" y="175" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="30" y="105" width="80" height="80" fill="none" stroke="#888" stroke-width="1"></rect>
+<text x="70.0" y="207" text-anchor="middle" font-size="16" fill="#333">t = 0</text>
+<text x="70.0" y="227" text-anchor="middle" font-size="14" fill="#555">signal 1.00</text>
+<rect x="150" y="105" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="160" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="170" y="105" width="10" height="10" fill="rgb(24,24,24)"></rect>
+<rect x="180" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="190" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="200" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="210" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="220" y="105" width="10" height="10" fill="rgb(239,239,239)"></rect>
+<rect x="150" y="115" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="160" y="115" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="170" y="115" width="10" height="10" fill="rgb(16,16,16)"></rect>
+<rect x="180" y="115" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="190" y="115" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="200" y="115" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="210" y="115" width="10" height="10" fill="rgb(205,205,205)"></rect>
+<rect x="220" y="115" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="150" y="125" width="10" height="10" fill="rgb(26,26,26)"></rect>
+<rect x="160" y="125" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="170" y="125" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="180" y="125" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="190" y="125" width="10" height="10" fill="rgb(8,8,8)"></rect>
+<rect x="200" y="125" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="210" y="125" width="10" height="10" fill="rgb(29,29,29)"></rect>
+<rect x="220" y="125" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="150" y="135" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="160" y="135" width="10" height="10" fill="rgb(29,29,29)"></rect>
+<rect x="170" y="135" width="10" height="10" fill="rgb(86,86,86)"></rect>
+<rect x="180" y="135" width="10" height="10" fill="rgb(237,237,237)"></rect>
+<rect x="190" y="135" width="10" height="10" fill="rgb(238,238,238)"></rect>
+<rect x="200" y="135" width="10" height="10" fill="rgb(48,48,48)"></rect>
+<rect x="210" y="135" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="220" y="135" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="150" y="145" width="10" height="10" fill="rgb(43,43,43)"></rect>
+<rect x="160" y="145" width="10" height="10" fill="rgb(30,30,30)"></rect>
+<rect x="170" y="145" width="10" height="10" fill="rgb(10,10,10)"></rect>
+<rect x="180" y="145" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="190" y="145" width="10" height="10" fill="rgb(133,133,133)"></rect>
+<rect x="200" y="145" width="10" height="10" fill="rgb(49,49,49)"></rect>
+<rect x="210" y="145" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="220" y="145" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="150" y="155" width="10" height="10" fill="rgb(18,18,18)"></rect>
+<rect x="160" y="155" width="10" height="10" fill="rgb(35,35,35)"></rect>
+<rect x="170" y="155" width="10" height="10" fill="rgb(230,230,230)"></rect>
+<rect x="180" y="155" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="190" y="155" width="10" height="10" fill="rgb(8,8,8)"></rect>
+<rect x="200" y="155" width="10" height="10" fill="rgb(246,246,246)"></rect>
+<rect x="210" y="155" width="10" height="10" fill="rgb(64,64,64)"></rect>
+<rect x="220" y="155" width="10" height="10" fill="rgb(37,37,37)"></rect>
+<rect x="150" y="165" width="10" height="10" fill="rgb(15,15,15)"></rect>
+<rect x="160" y="165" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="170" y="165" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="180" y="165" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="190" y="165" width="10" height="10" fill="rgb(31,31,31)"></rect>
+<rect x="200" y="165" width="10" height="10" fill="rgb(31,31,31)"></rect>
+<rect x="210" y="165" width="10" height="10" fill="rgb(239,239,239)"></rect>
+<rect x="220" y="165" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="150" y="175" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="160" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="170" y="175" width="10" height="10" fill="rgb(35,35,35)"></rect>
+<rect x="180" y="175" width="10" height="10" fill="rgb(27,27,27)"></rect>
+<rect x="190" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="200" y="175" width="10" height="10" fill="rgb(9,9,9)"></rect>
+<rect x="210" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="220" y="175" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="150" y="105" width="80" height="80" fill="none" stroke="#888" stroke-width="1"></rect>
+<text x="190.0" y="207" text-anchor="middle" font-size="16" fill="#333">t = 100</text>
+<text x="190.0" y="227" text-anchor="middle" font-size="14" fill="#555">signal 0.95</text>
+<rect x="270" y="105" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="280" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="290" y="105" width="10" height="10" fill="rgb(72,72,72)"></rect>
+<rect x="300" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="310" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="320" y="105" width="10" height="10" fill="rgb(16,16,16)"></rect>
+<rect x="330" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="340" y="105" width="10" height="10" fill="rgb(199,199,199)"></rect>
+<rect x="270" y="115" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="280" y="115" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="290" y="115" width="10" height="10" fill="rgb(55,55,55)"></rect>
+<rect x="300" y="115" width="10" height="10" fill="rgb(4,4,4)"></rect>
+<rect x="310" y="115" width="10" height="10" fill="rgb(10,10,10)"></rect>
+<rect x="320" y="115" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="330" y="115" width="10" height="10" fill="rgb(127,127,127)"></rect>
+<rect x="340" y="115" width="10" height="10" fill="rgb(1,1,1)"></rect>
+<rect x="270" y="125" width="10" height="10" fill="rgb(78,78,78)"></rect>
+<rect x="280" y="125" width="10" height="10" fill="rgb(14,14,14)"></rect>
+<rect x="290" y="125" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="300" y="125" width="10" height="10" fill="rgb(18,18,18)"></rect>
+<rect x="310" y="125" width="10" height="10" fill="rgb(37,37,37)"></rect>
+<rect x="320" y="125" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="330" y="125" width="10" height="10" fill="rgb(83,83,83)"></rect>
+<rect x="340" y="125" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="270" y="135" width="10" height="10" fill="rgb(19,19,19)"></rect>
+<rect x="280" y="135" width="10" height="10" fill="rgb(83,83,83)"></rect>
+<rect x="290" y="135" width="10" height="10" fill="rgb(205,205,205)"></rect>
+<rect x="300" y="135" width="10" height="10" fill="rgb(196,196,196)"></rect>
+<rect x="310" y="135" width="10" height="10" fill="rgb(198,198,198)"></rect>
+<rect x="320" y="135" width="10" height="10" fill="rgb(123,123,123)"></rect>
+<rect x="330" y="135" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="340" y="135" width="10" height="10" fill="rgb(10,10,10)"></rect>
+<rect x="270" y="145" width="10" height="10" fill="rgb(113,113,113)"></rect>
+<rect x="280" y="145" width="10" height="10" fill="rgb(86,86,86)"></rect>
+<rect x="290" y="145" width="10" height="10" fill="rgb(43,43,43)"></rect>
+<rect x="300" y="145" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="310" y="145" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="320" y="145" width="10" height="10" fill="rgb(125,125,125)"></rect>
+<rect x="330" y="145" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="340" y="145" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="270" y="155" width="10" height="10" fill="rgb(60,60,60)"></rect>
+<rect x="280" y="155" width="10" height="10" fill="rgb(97,97,97)"></rect>
+<rect x="290" y="155" width="10" height="10" fill="rgb(181,181,181)"></rect>
+<rect x="300" y="155" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="310" y="155" width="10" height="10" fill="rgb(37,37,37)"></rect>
+<rect x="320" y="155" width="10" height="10" fill="rgb(215,215,215)"></rect>
+<rect x="330" y="155" width="10" height="10" fill="rgb(159,159,159)"></rect>
+<rect x="340" y="155" width="10" height="10" fill="rgb(101,101,101)"></rect>
+<rect x="270" y="165" width="10" height="10" fill="rgb(52,52,52)"></rect>
+<rect x="280" y="165" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="290" y="165" width="10" height="10" fill="rgb(17,17,17)"></rect>
+<rect x="300" y="165" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="310" y="165" width="10" height="10" fill="rgb(87,87,87)"></rect>
+<rect x="320" y="165" width="10" height="10" fill="rgb(86,86,86)"></rect>
+<rect x="330" y="165" width="10" height="10" fill="rgb(201,201,201)"></rect>
+<rect x="340" y="165" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="270" y="175" width="10" height="10" fill="rgb(240,240,240)"></rect>
+<rect x="280" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="290" y="175" width="10" height="10" fill="rgb(96,96,96)"></rect>
+<rect x="300" y="175" width="10" height="10" fill="rgb(78,78,78)"></rect>
+<rect x="310" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="320" y="175" width="10" height="10" fill="rgb(41,41,41)"></rect>
+<rect x="330" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="340" y="175" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="270" y="105" width="80" height="80" fill="none" stroke="#888" stroke-width="1"></rect>
+<text x="310.0" y="207" text-anchor="middle" font-size="16" fill="#333">t = 250</text>
+<text x="310.0" y="227" text-anchor="middle" font-size="14" fill="#555">signal 0.72</text>
+<rect x="390" y="105" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="400" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="410" y="105" width="10" height="10" fill="rgb(143,143,143)"></rect>
+<rect x="420" y="105" width="10" height="10" fill="rgb(22,22,22)"></rect>
+<rect x="430" y="105" width="10" height="10" fill="rgb(36,36,36)"></rect>
+<rect x="440" y="105" width="10" height="10" fill="rgb(65,65,65)"></rect>
+<rect x="450" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="460" y="105" width="10" height="10" fill="rgb(135,135,135)"></rect>
+<rect x="390" y="115" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="400" y="115" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="410" y="115" width="10" height="10" fill="rgb(119,119,119)"></rect>
+<rect x="420" y="115" width="10" height="10" fill="rgb(49,49,49)"></rect>
+<rect x="430" y="115" width="10" height="10" fill="rgb(57,57,57)"></rect>
+<rect x="440" y="115" width="10" height="10" fill="rgb(10,10,10)"></rect>
+<rect x="450" y="115" width="10" height="10" fill="rgb(34,34,34)"></rect>
+<rect x="460" y="115" width="10" height="10" fill="rgb(44,44,44)"></rect>
+<rect x="390" y="125" width="10" height="10" fill="rgb(151,151,151)"></rect>
+<rect x="400" y="125" width="10" height="10" fill="rgb(63,63,63)"></rect>
+<rect x="410" y="125" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="420" y="125" width="10" height="10" fill="rgb(67,67,67)"></rect>
+<rect x="430" y="125" width="10" height="10" fill="rgb(95,95,95)"></rect>
+<rect x="440" y="125" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="450" y="125" width="10" height="10" fill="rgb(158,158,158)"></rect>
+<rect x="460" y="125" width="10" height="10" fill="rgb(30,30,30)"></rect>
+<rect x="390" y="135" width="10" height="10" fill="rgb(69,69,69)"></rect>
+<rect x="400" y="135" width="10" height="10" fill="rgb(158,158,158)"></rect>
+<rect x="410" y="135" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="420" y="135" width="10" height="10" fill="rgb(130,130,130)"></rect>
+<rect x="430" y="135" width="10" height="10" fill="rgb(133,133,133)"></rect>
+<rect x="440" y="135" width="10" height="10" fill="rgb(214,214,214)"></rect>
+<rect x="450" y="135" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="460" y="135" width="10" height="10" fill="rgb(56,56,56)"></rect>
+<rect x="390" y="145" width="10" height="10" fill="rgb(200,200,200)"></rect>
+<rect x="400" y="145" width="10" height="10" fill="rgb(163,163,163)"></rect>
+<rect x="410" y="145" width="10" height="10" fill="rgb(103,103,103)"></rect>
+<rect x="420" y="145" width="10" height="10" fill="rgb(245,245,245)"></rect>
+<rect x="430" y="145" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="440" y="145" width="10" height="10" fill="rgb(217,217,217)"></rect>
+<rect x="450" y="145" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="460" y="145" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="390" y="155" width="10" height="10" fill="rgb(126,126,126)"></rect>
+<rect x="400" y="155" width="10" height="10" fill="rgb(177,177,177)"></rect>
+<rect x="410" y="155" width="10" height="10" fill="rgb(109,109,109)"></rect>
+<rect x="420" y="155" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="430" y="155" width="10" height="10" fill="rgb(95,95,95)"></rect>
+<rect x="440" y="155" width="10" height="10" fill="rgb(157,157,157)"></rect>
+<rect x="450" y="155" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="460" y="155" width="10" height="10" fill="rgb(183,183,183)"></rect>
+<rect x="390" y="165" width="10" height="10" fill="rgb(115,115,115)"></rect>
+<rect x="400" y="165" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="410" y="165" width="10" height="10" fill="rgb(67,67,67)"></rect>
+<rect x="420" y="165" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="430" y="165" width="10" height="10" fill="rgb(163,163,163)"></rect>
+<rect x="440" y="165" width="10" height="10" fill="rgb(163,163,163)"></rect>
+<rect x="450" y="165" width="10" height="10" fill="rgb(137,137,137)"></rect>
+<rect x="460" y="165" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="390" y="175" width="10" height="10" fill="rgb(191,191,191)"></rect>
+<rect x="400" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="410" y="175" width="10" height="10" fill="rgb(176,176,176)"></rect>
+<rect x="420" y="175" width="10" height="10" fill="rgb(152,152,152)"></rect>
+<rect x="430" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="440" y="175" width="10" height="10" fill="rgb(99,99,99)"></rect>
+<rect x="450" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="460" y="175" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="390" y="105" width="80" height="80" fill="none" stroke="#888" stroke-width="1"></rect>
+<text x="430.0" y="207" text-anchor="middle" font-size="16" fill="#333">t = 500</text>
+<text x="430.0" y="227" text-anchor="middle" font-size="14" fill="#555">signal 0.28</text>
+<rect x="510" y="105" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="520" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="530" y="105" width="10" height="10" fill="rgb(180,180,180)"></rect>
+<rect x="540" y="105" width="10" height="10" fill="rgb(54,54,54)"></rect>
+<rect x="550" y="105" width="10" height="10" fill="rgb(69,69,69)"></rect>
+<rect x="560" y="105" width="10" height="10" fill="rgb(99,99,99)"></rect>
+<rect x="570" y="105" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="580" y="105" width="10" height="10" fill="rgb(99,99,99)"></rect>
+<rect x="510" y="115" width="10" height="10" fill="rgb(16,16,16)"></rect>
+<rect x="520" y="115" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="530" y="115" width="10" height="10" fill="rgb(155,155,155)"></rect>
+<rect x="540" y="115" width="10" height="10" fill="rgb(82,82,82)"></rect>
+<rect x="550" y="115" width="10" height="10" fill="rgb(91,91,91)"></rect>
+<rect x="560" y="115" width="10" height="10" fill="rgb(42,42,42)"></rect>
+<rect x="570" y="115" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="580" y="115" width="10" height="10" fill="rgb(77,77,77)"></rect>
+<rect x="510" y="125" width="10" height="10" fill="rgb(188,188,188)"></rect>
+<rect x="520" y="125" width="10" height="10" fill="rgb(96,96,96)"></rect>
+<rect x="530" y="125" width="10" height="10" fill="rgb(250,250,250)"></rect>
+<rect x="540" y="125" width="10" height="10" fill="rgb(101,101,101)"></rect>
+<rect x="550" y="125" width="10" height="10" fill="rgb(130,130,130)"></rect>
+<rect x="560" y="125" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="570" y="125" width="10" height="10" fill="rgb(196,196,196)"></rect>
+<rect x="580" y="125" width="10" height="10" fill="rgb(62,62,62)"></rect>
+<rect x="510" y="135" width="10" height="10" fill="rgb(103,103,103)"></rect>
+<rect x="520" y="135" width="10" height="10" fill="rgb(196,196,196)"></rect>
+<rect x="530" y="135" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="540" y="135" width="10" height="10" fill="rgb(94,94,94)"></rect>
+<rect x="550" y="135" width="10" height="10" fill="rgb(97,97,97)"></rect>
+<rect x="560" y="135" width="10" height="10" fill="rgb(254,254,254)"></rect>
+<rect x="570" y="135" width="10" height="10" fill="rgb(14,14,14)"></rect>
+<rect x="580" y="135" width="10" height="10" fill="rgb(89,89,89)"></rect>
+<rect x="510" y="145" width="10" height="10" fill="rgb(239,239,239)"></rect>
+<rect x="520" y="145" width="10" height="10" fill="rgb(201,201,201)"></rect>
+<rect x="530" y="145" width="10" height="10" fill="rgb(138,138,138)"></rect>
+<rect x="540" y="145" width="10" height="10" fill="rgb(214,214,214)"></rect>
+<rect x="550" y="145" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="560" y="145" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="570" y="145" width="10" height="10" fill="rgb(4,4,4)"></rect>
+<rect x="580" y="145" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="510" y="155" width="10" height="10" fill="rgb(162,162,162)"></rect>
+<rect x="520" y="155" width="10" height="10" fill="rgb(216,216,216)"></rect>
+<rect x="530" y="155" width="10" height="10" fill="rgb(72,72,72)"></rect>
+<rect x="540" y="155" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="550" y="155" width="10" height="10" fill="rgb(130,130,130)"></rect>
+<rect x="560" y="155" width="10" height="10" fill="rgb(122,122,122)"></rect>
+<rect x="570" y="155" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="580" y="155" width="10" height="10" fill="rgb(222,222,222)"></rect>
+<rect x="510" y="165" width="10" height="10" fill="rgb(151,151,151)"></rect>
+<rect x="520" y="165" width="10" height="10" fill="rgb(255,255,255)"></rect>
+<rect x="530" y="165" width="10" height="10" fill="rgb(100,100,100)"></rect>
+<rect x="540" y="165" width="10" height="10" fill="rgb(9,9,9)"></rect>
+<rect x="550" y="165" width="10" height="10" fill="rgb(201,201,201)"></rect>
+<rect x="560" y="165" width="10" height="10" fill="rgb(201,201,201)"></rect>
+<rect x="570" y="165" width="10" height="10" fill="rgb(101,101,101)"></rect>
+<rect x="580" y="165" width="10" height="10" fill="rgb(27,27,27)"></rect>
+<rect x="510" y="175" width="10" height="10" fill="rgb(158,158,158)"></rect>
+<rect x="520" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="530" y="175" width="10" height="10" fill="rgb(215,215,215)"></rect>
+<rect x="540" y="175" width="10" height="10" fill="rgb(189,189,189)"></rect>
+<rect x="550" y="175" width="10" height="10" fill="rgb(0,0,0)"></rect>
+<rect x="560" y="175" width="10" height="10" fill="rgb(135,135,135)"></rect>
+<rect x="570" y="175" width="10" height="10" fill="rgb(4,4,4)"></rect>
+<rect x="580" y="175" width="10" height="10" fill="rgb(225,225,225)"></rect>
+<rect x="510" y="105" width="80" height="80" fill="none" stroke="#888" stroke-width="1"></rect>
+<text x="550.0" y="207" text-anchor="middle" font-size="16" fill="#333">t = 1000</text>
+<text x="550.0" y="227" text-anchor="middle" font-size="14" fill="#555">signal 0.01</text>
+<line x1="590" y1="252" x2="40" y2="252" stroke="#555" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#w10ah)"></line>
+<text x="315" y="280" text-anchor="middle" font-size="16" fill="#333">reverse process p-theta: remove noise (learned)</text>
+</svg>
+</div>
+<p><strong>Figure 1.</strong> The forward process on an invented 8-by-8 image of an X (pixel values <span class="math inline">\pm1</span>), using the noise schedule of <a href="#sec-w10-design" class="quarto-xref"><span>Design choices</span></a> and one fixed noise draw. “Signal” is how much of the original image survives at step <span class="math inline">t</span> (the weight <span class="math inline">\sqrt{\bar\alpha_t}</span> of <a href="#sec-w10-marginal" class="quarto-xref"><span>Jumping to any step</span></a>). By <span class="math inline">t=1000</span> the image is gone. The reverse process (dashed) is trained to walk this chain backwards.</p>
+<div class="clarification callout callout-style-default callout-tip callout-titled" title="Recap: Generative modelling and diffusion">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Recap: Generative modelling and diffusion
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Key terms:</p>
+<ul>
+<li><strong>Generative model</strong>: a distribution <span class="math inline">p_\theta(x)</span> we can sample new data from.</li>
+<li><strong>Forward process</strong>: the fixed noising chain, image to noise.</li>
+<li><strong>Reverse process</strong>: the learned denoising chain, noise to image.</li>
+</ul>
+<p>Taking the definition apart:</p>
+<ul>
+<li>“fitted to training data”: <span class="math inline">\theta</span> is chosen so that <span class="math inline">p_\theta</span> puts high probability on images like the training images.</li>
+<li>“that we can sample from”: the point of the model is the samples, not a number like a class label.</li>
+<li>For a diffusion model, “sampling” means running the reverse process from pure noise. The forward process is only needed during training.</li>
+</ul>
+<p>A teaching example, what the chain looks like in numbers. Take the 8-by-8 image of Figure 1 as a vector of <span class="math inline">d=64</span> numbers.</p>
+<ul>
+<li><span class="math inline">x_0</span>: the 64 pixel values of the clean X, each <span class="math inline">+1</span> (white) or <span class="math inline">-1</span> (black).</li>
+<li><span class="math inline">x_{100}</span>: still 64 numbers. Each is now <span class="math inline">0.95</span> times the original pixel plus a little noise, so the X is still clear.</li>
+<li><span class="math inline">x_{1000}</span>: still 64 numbers, but each is about <span class="math inline">0.006</span> times the original pixel plus noise of standard deviation about <span class="math inline">1</span>. Nothing of the X can be recovered by eye.</li>
+<li>Check: every <span class="math inline">x_t</span> has the same size as <span class="math inline">x_0</span> (64 numbers). Diffusion never compresses the image; it only buries it in noise.</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="section-takeaways callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways.</strong></p>
+<ul>
+<li>A diffusion model learns to generate images by learning to undo noise. Destroying an image is easy and needs no learning; the model learns the reverse.</li>
+<li>Only the reverse direction is trained. Generating a new image means starting from noise and running that learned reverse process.</li>
+</ul>
+</div>
+</div>
+</section>
+<section id="sec-w10-forward" class="level2">
+<h2 class="anchored" data-anchor-id="sec-w10-forward">The forward process</h2>
+<p>How exactly do we turn an image into noise, in a way simple enough to analyze?</p>
+<p>The lecture adds Gaussian noise in <span class="math inline">T</span> small steps, each step depending only on the previous image. That makes the chain <span class="math inline">x_0\to x_1\to\cdots\to x_T</span> a <strong><a href="https://en.wikipedia.org/wiki/Markov_chain">Markov chain</a></strong> (Week 5, <a href="week05.html#sec-markov" class="quarto-xref"><span>Markov chains</span></a>): given the present image, the next one does not depend on the earlier ones.</p>
+<div class="definition-block">
+<p><strong>Definition.</strong> The <strong>forward process</strong> (or <strong>diffusion process</strong>) of a diffusion model is the Markov chain <span class="math display">q(x_{1:T}\mid x_0) = \prod_{t=1}^T q(x_t\mid x_{t-1}),\qquad q(x_t\mid x_{t-1}) = \mathcal N\big(\sqrt{1-\beta_t}\,x_{t-1},\ \beta_tI\big),</span> where <span class="math inline">\beta_1,\dots,\beta_T</span> are small numbers between 0 and 1 chosen in advance, called the <strong>noise schedule</strong>.</p>
+</div>
+<p>The product says the joint distribution of all the noisy images, given the clean one, is a chain of one-step transitions, exactly as for the Markov chains of Week 5. Each transition does two things: it <strong>shrinks</strong> the previous image by the factor <span class="math inline">\sqrt{1-\beta_t}</span>, slightly less than 1, and it <strong>adds</strong> Gaussian noise of variance <span class="math inline">\beta_t</span> to every pixel.</p>
+<p>Using the <strong>reparameterization</strong> of Week 7 (<a href="week07.html#sec-w7-reparam" class="quarto-xref"><span>The reparameterization trick</span></a>), a draw from <span class="math inline">\mathcal N(m, s^2I)</span> can be written as <span class="math inline">m + s\epsilon</span> with <span class="math inline">\epsilon\sim\mathcal N(0, I)</span>. So one step of the forward process is</p>
+<div class="boxed-eq">
+<p><span class="math display">x_t = \sqrt{1-\beta_t}\,x_{t-1} + \sqrt{\beta_t}\,\epsilon_{t-1},\qquad \epsilon_{t-1}\sim\mathcal N(0, I).</span></p>
+</div>
+<p>The subscript on <span class="math inline">\epsilon_{t-1}</span> only labels which step’s noise it is; every step draws fresh, independent noise.</p>
+<p>Why shrink as well as add noise? If we only added noise, the pixel values would spread out more and more with every step. The shrink factor is chosen so that the total variance stays under control, and the image ends up as noise of a fixed size, standard Gaussian noise. <a href="#sec-w10-marginal" class="quarto-xref"><span>Jumping to any step</span></a> makes that precise.</p>
+<div class="clarification callout callout-style-default callout-tip callout-titled" title="Recap: The forward process">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Recap: The forward process
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>What the symbols stand for:</p>
+<ul>
+<li><span class="math inline">x_0</span>: the clean image, fixed data.</li>
+<li><span class="math inline">x_t</span>: the image after <span class="math inline">t</span> noising steps, a random quantity.</li>
+<li><span class="math inline">\beta_t</span>: the noise variance added at step <span class="math inline">t</span>, a number we choose in advance (not learned).</li>
+<li><span class="math inline">\epsilon_{t-1}</span>: the fresh standard Gaussian noise drawn at step <span class="math inline">t</span>.</li>
+<li><span class="math inline">q(x_t\mid x_{t-1})</span>: the distribution of the next image given the current one.</li>
+</ul>
+<p>Taking the equations apart:</p>
+<ul>
+<li><span class="math inline">q(x_{1:T}\mid x_0) = \prod_t q(x_t\mid x_{t-1})</span>: the whole noisy trajectory is built one step at a time, each step looking only at the previous image.</li>
+<li><span class="math inline">\sqrt{1-\beta_t}\,x_{t-1}</span>: the mean of the next image, a slightly shrunken copy of the current one.</li>
+<li><span class="math inline">\beta_tI</span>: the covariance of the next image, independent noise of variance <span class="math inline">\beta_t</span> in each pixel.</li>
+<li><span class="math inline">x_t = \sqrt{1-\beta_t}\,x_{t-1} + \sqrt{\beta_t}\,\epsilon_{t-1}</span>: the same step written as a recipe: shrink, then add scaled noise.</li>
+</ul>
+<p>A teaching example, one step on a one-pixel image. Take <span class="math inline">d = 1</span>, <span class="math inline">x_0 = 1</span>, and an unusually large first step <span class="math inline">\beta_1 = 0.36</span> (a real schedule uses far smaller values; this one makes the square roots clean). We continue this one-pixel example in later recaps.</p>
+<ul>
+<li>Shrink factor: <span class="math inline">\sqrt{1-0.36} = \sqrt{0.64} = 0.8</span>. Noise scale: <span class="math inline">\sqrt{0.36} = 0.6</span>.</li>
+<li>Draw <span class="math inline">\epsilon_0 = 0.5</span>. Then <span class="math inline">x_1 = 0.8\cdot1 + 0.6\cdot0.5 = 1.1</span>.</li>
+<li>Check against the definition: <span class="math inline">q(x_1\mid x_0 = 1) = \mathcal N(0.8, 0.36)</span>, and <span class="math inline">x_1 = 1.1</span> is <span class="math inline">0.3</span> above the mean <span class="math inline">0.8</span>, which is <span class="math inline">0.5</span> standard deviations (<span class="math inline">0.3/0.6</span>), matching <span class="math inline">\epsilon_0 = 0.5</span>.</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="section-takeaways callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways.</strong></p>
+<ul>
+<li>The forward process is a fixed recipe, not a model we fit: shrink the image a little, add a little Gaussian noise, repeat. There are no parameters to learn in it.</li>
+<li>Because each step only looks at the previous image, the forward process is a Markov chain, and its noise is all Gaussian. Those two facts are what make every later calculation possible.</li>
+</ul>
+</div>
+</div>
+</section>
+<section id="sec-w10-marginal" class="level2">
+<h2 class="anchored" data-anchor-id="sec-w10-marginal">Jumping to any step</h2>
+<p>To train the reverse process we will need noisy images <span class="math inline">x_t</span> at many different steps <span class="math inline">t</span>. Must we run <span class="math inline">t</span> noising steps every time, or can we jump straight from <span class="math inline">x_0</span> to <span class="math inline">x_t</span>?</p>
+<p>We can jump. The reason is a fact about Gaussians that the slide uses in one step (marked “(d)”) without proof, so we state it first.</p>
+<section id="sec-w10-sumgauss" class="level3">
+<h3 class="anchored" data-anchor-id="sec-w10-sumgauss">A prerequisite: adding independent Gaussian noise</h3>
+<div class="definition-block">
+<p><strong>Fact.</strong> If <span class="math inline">a\sim\mathcal N(0, s_1^2I)</span> and <span class="math inline">b\sim\mathcal N(0, s_2^2I)</span> are independent, then <span class="math inline">a + b\sim\mathcal N\big(0, (s_1^2+s_2^2)I\big)</span>. In words: the <a href="https://en.wikipedia.org/wiki/Sum_of_normally_distributed_random_variables">sum of independent Gaussians</a> is Gaussian, and the <strong>variances add</strong>.</p>
+</div>
+<p>So two independent noise terms, <span class="math inline">s_1\epsilon_1 + s_2\epsilon_2</span> with <span class="math inline">\epsilon_1,\epsilon_2\sim\mathcal N(0,I)</span>, can always be replaced by a single noise term <span class="math inline">\sqrt{s_1^2+s_2^2}\,\epsilon</span> with <span class="math inline">\epsilon\sim\mathcal N(0, I)</span>. The standard deviations do not add; the variances do.</p>
+</section>
+<section id="collapsing-the-chain" class="level3">
+<h3 class="anchored" data-anchor-id="collapsing-the-chain">Collapsing the chain</h3>
+<p>The slides introduce two abbreviations:</p>
+<p><span class="math display">\alpha_t := 1-\beta_t,\qquad \bar\alpha_t := \prod_{i=1}^t\alpha_i = \alpha_1\alpha_2\cdots\alpha_t.</span></p>
+<p>So <span class="math inline">\alpha_t</span> is one step’s “keep” fraction of variance, and <span class="math inline">\bar\alpha_t</span> is the product of all of them up to step <span class="math inline">t</span>. One step now reads <span class="math inline">x_t = \sqrt{\alpha_t}\,x_{t-1} + \sqrt{1-\alpha_t}\,\epsilon_{t-1}</span>. Substitute the same formula for <span class="math inline">x_{t-1}</span>:</p>
+<p><span class="math display">
+\begin{aligned}
+x_t &amp;= \sqrt{\alpha_t}\,x_{t-1} + \sqrt{1-\alpha_t}\,\epsilon_{t-1}\\
+&amp;= \sqrt{\alpha_t}\Big(\sqrt{\alpha_{t-1}}\,x_{t-2} + \sqrt{1-\alpha_{t-1}}\,\epsilon_{t-2}\Big) + \sqrt{1-\alpha_t}\,\epsilon_{t-1}\\
+&amp;= \sqrt{\alpha_t\alpha_{t-1}}\,x_{t-2} + \sqrt{\alpha_t(1-\alpha_{t-1})}\,\epsilon_{t-2} + \sqrt{1-\alpha_t}\,\epsilon_{t-1}\\
+&amp;= \sqrt{\alpha_t\alpha_{t-1}}\,x_{t-2} + \sqrt{1-\alpha_t\alpha_{t-1}}\,\epsilon,\qquad \epsilon\sim\mathcal N(0, I).
+\end{aligned}
+</span></p>
+<p>The last line is the slide’s step (d). The two noise terms in the third line are independent, with variances <span class="math inline">\alpha_t(1-\alpha_{t-1})</span> and <span class="math inline">1-\alpha_t</span>. By the fact above they merge into one noise term whose variance is the sum, <span class="math inline">\alpha_t - \alpha_t\alpha_{t-1} + 1 - \alpha_t = 1-\alpha_t\alpha_{t-1}</span>.</p>
+<p>The result has exactly the same shape as one step, with <span class="math inline">\alpha_t</span> replaced by the product <span class="math inline">\alpha_t\alpha_{t-1}</span>. Repeating the substitution all the way down to <span class="math inline">x_0</span> multiplies in every <span class="math inline">\alpha_i</span>:</p>
+<div class="boxed-eq">
+<p><span class="math display">
+\begin{aligned}
+x_t &amp;= \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,\qquad \epsilon\sim\mathcal N(0, I),\\
+\text{so}\quad q(x_t\mid x_0) &amp;= \mathcal N\big(\sqrt{\bar\alpha_t}\,x_0,\ (1-\bar\alpha_t)I\big).
+\end{aligned}
+</span></p>
+</div>
+<p>Any noisy image <span class="math inline">x_t</span> is a mix of the clean image and one draw of standard Gaussian noise. The two weights, <span class="math inline">\sqrt{\bar\alpha_t}</span> on the image and <span class="math inline">\sqrt{1-\bar\alpha_t}</span> on the noise, have squares that add to 1. That is the “variance under control” promised in <a href="#sec-w10-forward" class="quarto-xref"><span>The forward process</span></a>: if the pixels of <span class="math inline">x_0</span> have variance 1, so do the pixels of every <span class="math inline">x_t</span>.</p>
+<p>This formula is what makes training cheap. To get a training example at step <span class="math inline">t</span> we draw one <span class="math inline">\epsilon</span> and compute <span class="math inline">x_t</span> directly, with no loop over steps.</p>
+</section>
+<section id="the-end-of-the-chain-is-white-noise" class="level3">
+<h3 class="anchored" data-anchor-id="the-end-of-the-chain-is-white-noise">The end of the chain is white noise</h3>
+<p>Every <span class="math inline">\alpha_i</span> is a little less than 1, so the product <span class="math inline">\bar\alpha_t</span> shrinks steadily as <span class="math inline">t</span> grows. The schedule <span class="math inline">\beta_1,\dots,\beta_T</span> is chosen so that <span class="math inline">\bar\alpha_T\to0</span>. Then</p>
+<p><span class="math display">x_T = \sqrt{\bar\alpha_T}\,x_0 + \sqrt{1-\bar\alpha_T}\,\epsilon\ \approx\ 0\cdot x_0 + 1\cdot\epsilon = \epsilon\sim\mathcal N(0, I).</span></p>
+<p>The last image <span class="math inline">x_T</span> is (very nearly) a standard normal random vector, independent pixel noise with no trace of <span class="math inline">x_0</span>: <strong><a href="https://en.wikipedia.org/wiki/White_noise">white noise</a></strong>. Whatever image we started from, the forward process ends at the same distribution.</p>
+<div style="overflow-x:auto; margin:1.5rem 0;">
+<svg viewbox="0 0 600 330" width="100%" style="max-width:600px;display:block;margin:auto;font-family:Helvetica,'Helvetica Neue',Arial,sans-serif;" role="img" aria-label="Two curves against the step t from 0 to 1000 for the linear schedule with beta from 0.0001 to 0.02. The blue signal weight, the square root of alpha bar, starts at 1, falls through 0.72 at t = 250 and 0.28 at t = 500, and is near 0 by t = 750. The orange noise weight, the square root of one minus alpha bar, rises from 0 to near 1 over the same range. They cross a little after t = 250.">
+<text x="300" y="32" text-anchor="middle" font-size="24" font-weight="600" fill="#333">Signal and noise weights</text>
+<line x1="70" y1="255" x2="560" y2="255" stroke="#555" stroke-width="1.2"></line>
+<line x1="70" y1="75" x2="70" y2="255" stroke="#555" stroke-width="1.2"></line>
+<line x1="70.0" y1="255" x2="70.0" y2="260" stroke="#555"></line>
+<text x="70.0" y="277" text-anchor="middle" font-size="14" fill="#555">0</text>
+<line x1="192.5" y1="255" x2="192.5" y2="260" stroke="#555"></line>
+<text x="192.5" y="277" text-anchor="middle" font-size="14" fill="#555">250</text>
+<line x1="315.0" y1="255" x2="315.0" y2="260" stroke="#555"></line>
+<text x="315.0" y="277" text-anchor="middle" font-size="14" fill="#555">500</text>
+<line x1="437.5" y1="255" x2="437.5" y2="260" stroke="#555"></line>
+<text x="437.5" y="277" text-anchor="middle" font-size="14" fill="#555">750</text>
+<line x1="560.0" y1="255" x2="560.0" y2="260" stroke="#555"></line>
+<text x="560.0" y="277" text-anchor="middle" font-size="14" fill="#555">1000</text>
+<line x1="65" y1="255.0" x2="70" y2="255.0" stroke="#555"></line>
+<text x="61" y="260.0" text-anchor="end" font-size="14" fill="#555">0</text>
+<line x1="65" y1="165.0" x2="70" y2="165.0" stroke="#555"></line>
+<text x="61" y="170.0" text-anchor="end" font-size="14" fill="#555">0.5</text>
+<line x1="70" y1="165.0" x2="560" y2="165.0" stroke="#ddd" stroke-width="1"></line>
+<line x1="65" y1="75.0" x2="70" y2="75.0" stroke="#555"></line>
+<text x="61" y="80.0" text-anchor="end" font-size="14" fill="#555">1</text>
+<line x1="70" y1="75.0" x2="560" y2="75.0" stroke="#ddd" stroke-width="1"></line>
+<polyline points="70.0,75.0 72.5,75.1 74.9,75.2 77.3,75.3 79.8,75.5 82.2,75.8 84.7,76.0 87.2,76.4 89.6,76.8 92.0,77.2 94.5,77.6 97.0,78.1 99.4,78.7 101.8,79.3 104.3,79.9 106.8,80.6 109.2,81.3 111.7,82.0 114.1,82.8 116.5,83.7 119.0,84.5 121.5,85.4 123.9,86.4 126.3,87.4 128.8,88.4 131.2,89.4 133.7,90.5 136.2,91.6 138.6,92.8 141.1,94.0 143.5,95.2 145.9,96.4 148.4,97.7 150.8,99.0 153.3,100.3 155.8,101.7 158.2,103.1 160.7,104.5 163.1,105.9 165.6,107.4 168.0,108.9 170.4,110.4 172.9,111.9 175.3,113.4 177.8,115.0 180.2,116.6 182.7,118.2 185.2,119.8 187.6,121.4 190.1,123.0 192.5,124.7 194.9,126.4 197.4,128.0 199.8,129.7 202.3,131.4 204.8,133.1 207.2,134.8 209.7,136.5 212.1,138.2 214.6,139.9 217.0,141.7 219.4,143.4 221.9,145.1 224.3,146.8 226.8,148.6 229.2,150.3 231.7,152.0 234.2,153.7 236.6,155.5 239.1,157.2 241.5,158.9 243.9,160.6 246.4,162.3 248.8,164.0 251.3,165.6 253.8,167.3 256.2,169.0 258.6,170.6 261.1,172.2 263.6,173.9 266.0,175.5 268.4,177.1 270.9,178.7 273.4,180.3 275.8,181.8 278.2,183.4 280.7,184.9 283.1,186.4 285.6,187.9 288.1,189.4 290.5,190.9 292.9,192.3 295.4,193.7 297.9,195.2 300.3,196.6 302.8,197.9 305.2,199.3 307.6,200.6 310.1,202.0 312.6,203.3 315.0,204.5 317.4,205.8 319.9,207.0 322.4,208.3 324.8,209.5 327.2,210.7 329.7,211.8 332.1,213.0 334.6,214.1 337.1,215.2 339.5,216.3 341.9,217.4 344.4,218.4 346.9,219.4 349.3,220.4 351.8,221.4 354.2,222.4 356.6,223.3 359.1,224.3 361.6,225.2 364.0,226.0 366.4,226.9 368.9,227.8 371.4,228.6 373.8,229.4 376.2,230.2 378.7,231.0 381.1,231.7 383.6,232.5 386.1,233.2 388.5,233.9 390.9,234.6 393.4,235.2 395.9,235.9 398.3,236.5 400.8,237.1 403.2,237.7 405.6,238.3 408.1,238.9 410.6,239.4 413.0,240.0 415.4,240.5 417.9,241.0 420.4,241.5 422.8,242.0 425.2,242.4 427.7,242.9 430.1,243.3 432.6,243.8 435.1,244.2 437.5,244.6 439.9,245.0 442.4,245.3 444.9,245.7 447.3,246.1 449.8,246.4 452.2,246.7 454.6,247.1 457.1,247.4 459.6,247.7 462.0,248.0 464.4,248.2 466.9,248.5 469.4,248.8 471.8,249.0 474.2,249.3 476.7,249.5 479.1,249.7 481.6,249.9 484.1,250.2 486.5,250.4 488.9,250.6 491.4,250.7 493.9,250.9 496.3,251.1 498.8,251.3 501.2,251.4 503.6,251.6 506.1,251.7 508.6,251.9 511.0,252.0 513.5,252.1 515.9,252.3 518.4,252.4 520.8,252.5 523.2,252.6 525.7,252.7 528.1,252.8 530.6,252.9 533.0,253.0 535.5,253.1 538.0,253.2 540.4,253.3 542.9,253.4 545.3,253.5 547.8,253.5 550.2,253.6 552.6,253.7 555.1,253.7 557.5,253.8 560.0,253.9" fill="none" stroke="#5795C7" stroke-width="3"></polyline>
+<polyline points="70.0,255.0 72.5,250.2 74.9,247.2 77.3,244.2 79.8,241.3 82.2,238.5 84.7,235.6 87.2,232.8 89.6,230.0 92.0,227.2 94.5,224.4 97.0,221.6 99.4,218.8 101.8,216.1 104.3,213.3 106.8,210.6 109.2,207.9 111.7,205.2 114.1,202.5 116.5,199.9 119.0,197.2 121.5,194.6 123.9,192.0 126.3,189.5 128.8,186.9 131.2,184.4 133.7,181.9 136.2,179.4 138.6,177.0 141.1,174.6 143.5,172.2 145.9,169.8 148.4,167.5 150.8,165.2 153.3,162.9 155.8,160.7 158.2,158.4 160.7,156.3 163.1,154.1 165.6,152.0 168.0,149.9 170.4,147.8 172.9,145.8 175.3,143.8 177.8,141.9 180.2,139.9 182.7,138.0 185.2,136.2 187.6,134.4 190.1,132.6 192.5,130.8 194.9,129.1 197.4,127.4 199.8,125.8 202.3,124.1 204.8,122.6 207.2,121.0 209.7,119.5 212.1,118.0 214.6,116.6 217.0,115.2 219.4,113.8 221.9,112.4 224.3,111.1 226.8,109.8 229.2,108.6 231.7,107.4 234.2,106.2 236.6,105.0 239.1,103.9 241.5,102.8 243.9,101.8 246.4,100.7 248.8,99.7 251.3,98.8 253.8,97.8 256.2,96.9 258.6,96.0 261.1,95.2 263.6,94.3 266.0,93.5 268.4,92.7 270.9,92.0 273.4,91.3 275.8,90.6 278.2,89.9 280.7,89.2 283.1,88.6 285.6,88.0 288.1,87.4 290.5,86.8 292.9,86.3 295.4,85.7 297.9,85.2 300.3,84.8 302.8,84.3 305.2,83.8 307.6,83.4 310.1,83.0 312.6,82.6 315.0,82.2 317.4,81.9 319.9,81.5 322.4,81.2 324.8,80.9 327.2,80.5 329.7,80.3 332.1,80.0 334.6,79.7 337.1,79.5 339.5,79.2 341.9,79.0 344.4,78.8 346.9,78.6 349.3,78.4 351.8,78.2 354.2,78.0 356.6,77.8 359.1,77.6 361.6,77.5 364.0,77.3 366.4,77.2 368.9,77.1 371.4,76.9 373.8,76.8 376.2,76.7 378.7,76.6 381.1,76.5 383.6,76.4 386.1,76.3 388.5,76.2 390.9,76.2 393.4,76.1 395.9,76.0 398.3,76.0 400.8,75.9 403.2,75.8 405.6,75.8 408.1,75.7 410.6,75.7 413.0,75.6 415.4,75.6 417.9,75.5 420.4,75.5 422.8,75.5 425.2,75.4 427.7,75.4 430.1,75.4 432.6,75.4 435.1,75.3 437.5,75.3 439.9,75.3 442.4,75.3 444.9,75.2 447.3,75.2 449.8,75.2 452.2,75.2 454.6,75.2 457.1,75.2 459.6,75.1 462.0,75.1 464.4,75.1 466.9,75.1 469.4,75.1 471.8,75.1 474.2,75.1 476.7,75.1 479.1,75.1 481.6,75.1 484.1,75.1 486.5,75.1 488.9,75.1 491.4,75.1 493.9,75.0 496.3,75.0 498.8,75.0 501.2,75.0 503.6,75.0 506.1,75.0 508.6,75.0 511.0,75.0 513.5,75.0 515.9,75.0 518.4,75.0 520.8,75.0 523.2,75.0 525.7,75.0 528.1,75.0 530.6,75.0 533.0,75.0 535.5,75.0 538.0,75.0 540.4,75.0 542.9,75.0 545.3,75.0 547.8,75.0 550.2,75.0 552.6,75.0 555.1,75.0 557.5,75.0 560.0,75.0" fill="none" stroke="#C78557" stroke-width="3"></polyline>
+<text x="315.0" y="299" text-anchor="middle" font-size="16" fill="#333">step t</text>
+<line x1="380" y1="140" x2="410" y2="140" stroke="#5795C7" stroke-width="3"></line><text x="418" y="145" font-size="16" fill="#205279">signal: sqrt(alpha-bar)</text>
+<line x1="380" y1="166" x2="410" y2="166" stroke="#C78557" stroke-width="3"></line><text x="418" y="171" font-size="16" fill="#794520">noise: sqrt(1 - alpha-bar)</text>
+</svg>
+</div>
+<p><strong>Figure 2.</strong> The two weights in <span class="math inline">x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon</span> for the schedule the lecture uses (<a href="#sec-w10-design" class="quarto-xref"><span>Design choices</span></a>: <span class="math inline">\beta_t</span> rising linearly from <span class="math inline">10^{-4}</span> to <span class="math inline">0.02</span> over <span class="math inline">T=1000</span> steps). The image weight falls to <span class="math inline">0.72</span> at <span class="math inline">t=250</span>, <span class="math inline">0.28</span> at <span class="math inline">t=500</span> and <span class="math inline">0.006</span> at <span class="math inline">t=1000</span>. These are the “signal” values printed under Figure 1.</p>
+<div class="clarification callout callout-style-default callout-tip callout-titled" title="Recap: Jumping to any step">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Recap: Jumping to any step
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>What the symbols stand for:</p>
+<ul>
+<li><span class="math inline">\alpha_t = 1-\beta_t</span>: the fraction of variance one step keeps, a fixed number just below 1.</li>
+<li><span class="math inline">\bar\alpha_t = \alpha_1\cdots\alpha_t</span>: the fraction of the original image’s variance left after <span class="math inline">t</span> steps.</li>
+<li><span class="math inline">\epsilon</span>: one standard Gaussian draw that stands in for all <span class="math inline">t</span> steps’ noise at once.</li>
+<li><span class="math inline">q(x_t\mid x_0)</span>: the distribution of the step-<span class="math inline">t</span> image given only the clean image.</li>
+</ul>
+<p>Taking the equations apart:</p>
+<ul>
+<li><span class="math inline">\sqrt{\alpha_t(1-\alpha_{t-1})}\,\epsilon_{t-2} + \sqrt{1-\alpha_t}\,\epsilon_{t-1}</span>: two independent noise terms. Their variances add to <span class="math inline">1-\alpha_t\alpha_{t-1}</span>, so they merge into one.</li>
+<li><span class="math inline">\sqrt{\bar\alpha_t}\,x_0</span>: how much of the clean image survives to step <span class="math inline">t</span>. It is also the mean of <span class="math inline">q(x_t\mid x_0)</span>.</li>
+<li><span class="math inline">\sqrt{1-\bar\alpha_t}\,\epsilon</span>: all the noise added so far, as one draw. Its variance <span class="math inline">1-\bar\alpha_t</span> is the covariance of <span class="math inline">q(x_t\mid x_0)</span>.</li>
+<li><span class="math inline">\bar\alpha_T\to0</span>: the image weight vanishes, leaving <span class="math inline">x_T\approx\epsilon</span>.</li>
+</ul>
+<p>A teaching example, two steps against one jump. Continue the one-pixel example: <span class="math inline">x_0 = 1</span>, <span class="math inline">\beta_1 = 0.36</span>, and take <span class="math inline">\beta_2 = 0.4375</span>.</p>
+<ul>
+<li><span class="math inline">\alpha_1 = 0.64</span>, <span class="math inline">\alpha_2 = 0.5625</span>, so <span class="math inline">\bar\alpha_1 = 0.64</span> and <span class="math inline">\bar\alpha_2 = 0.64\cdot0.5625 = 0.36</span>.</li>
+<li>Two steps, mean: <span class="math inline">\sqrt{\alpha_2}\sqrt{\alpha_1}\,x_0 = 0.75\cdot0.8\cdot1 = 0.6</span>.</li>
+<li>Two steps, variance: <span class="math inline">\alpha_2(1-\alpha_1) + (1-\alpha_2) = 0.5625\cdot0.36 + 0.4375 = 0.2025 + 0.4375 = 0.64</span>.</li>
+<li>One jump: <span class="math inline">q(x_2\mid x_0) = \mathcal N(\sqrt{0.36}\cdot1,\ 1-0.36) = \mathcal N(0.6, 0.64)</span>. Same mean, same variance.</li>
+<li>One draw: with <span class="math inline">\epsilon = 0.5</span>, <span class="math inline">x_2 = 0.6\cdot1 + 0.8\cdot0.5 = 1.0</span>. We reuse this <span class="math inline">x_2 = 1.0</span>, <span class="math inline">\epsilon = 0.5</span> below.</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="section-takeaways callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways.</strong></p>
+<ul>
+<li>Many small Gaussian noise steps add up to one Gaussian noise step, because the variances of independent Gaussians add. So we can make the noisy image at any step <span class="math inline">t</span> from the clean image in one draw, which is what makes training fast.</li>
+<li>With <span class="math inline">\bar\alpha_T</span> close to 0, the last image is plain standard Gaussian noise whatever the starting image was. That is why generation can start from <span class="math inline">\mathcal N(0, I)</span>.</li>
+</ul>
+</div>
+</div>
+</section>
+</section>
+<section id="sec-w10-reverse" class="level2">
+<h2 class="anchored" data-anchor-id="sec-w10-reverse">The reverse process</h2>
+<p>If we could run the forward chain backwards, we would have a generator. What would that take?</p>
+<p>Ideally, to generate a sample we would:</p>
+<ol type="1">
+<li>Draw <span class="math inline">x_T\sim\mathcal N(0, I)</span>. By <a href="#sec-w10-marginal" class="quarto-xref"><span>Jumping to any step</span></a> this is approximately the true distribution <span class="math inline">q(x_T)</span> of the last step.</li>
+<li>For <span class="math inline">t = T, \dots, 1</span>, draw <span class="math inline">x_{t-1}\sim q(x_{t-1}\mid x_t)</span>, the true reverse step.</li>
+</ol>
+<p>The final <span class="math inline">x_0</span> would then be a genuine draw from the data distribution. The trouble is step 2: <strong><span class="math inline">q(x_{t-1}\mid x_t)</span> is intractable</strong>. By <a href="https://en.wikipedia.org/wiki/Bayes%27_theorem">Bayes’ theorem</a>,</p>
+<p><span class="math display">q(x_{t-1}\mid x_t) = \frac{q(x_t\mid x_{t-1})\,q(x_{t-1})}{q(x_t)},\qquad q(x_{t-1}) = \int q(x_{t-1}\mid x_0)\,q(x_0)\,dx_0.</span></p>
+<p>The first factor is a known Gaussian. But <span class="math inline">q(x_{t-1})</span> and <span class="math inline">q(x_t)</span> are averages over the <strong>whole data distribution</strong> <span class="math inline">q(x_0)</span>, which we only know through a finite set of training images. Asking “which slightly less noisy image did this one come from?” requires knowing which clean images are plausible in the first place, and that is the very thing we are trying to learn.</p>
+<p>The lecture’s way out is an approximation. When <span class="math inline">\beta_t</span> is small, each forward step changes the image only slightly, and the true reverse step <span class="math inline">q(x_{t-1}\mid x_t)</span> is <strong>approximately Gaussian</strong>. So we model it with a Gaussian whose mean is computed by a neural network:</p>
+<div class="definition-block">
+<p><strong>Definition.</strong> The <strong>reverse process</strong> of a diffusion model is the Markov chain <span class="math display">
+\begin{aligned}
+p_\theta(x_{0:T}) &amp;= p_\theta(x_T)\prod_{t=1}^Tp_\theta(x_{t-1}\mid x_t),\qquad p_\theta(x_T) = \mathcal N(0, I),\\
+p_\theta(x_{t-1}\mid x_t) &amp;= \mathcal N\big(\mu_\theta(x_t, t),\ \sigma_t^2I\big).
+\end{aligned}
+</span> The mean <span class="math inline">\mu_\theta(x_t, t)</span> is the output of a trainable network with parameters <span class="math inline">\theta</span>, given the current noisy image and the step number. The variances <span class="math inline">\sigma_t^2</span> are fixed numbers (<a href="#sec-w10-design" class="quarto-xref"><span>Design choices</span></a>).</p>
+</div>
+<p>This is a model of the joint distribution of the whole chain, written in the reverse order: start from noise, then step down. Its marginal <span class="math inline">p_\theta(x_0)</span>, the distribution of the final image, is the generative model we want.</p>
+<p>To make <span class="math inline">p_\theta</span> good, we want the reverse chain to match the forward chain: <span class="math inline">p_\theta(x_{1:T}\mid x_0)</span> should be close to <span class="math inline">q(x_{1:T}\mid x_0)</span>. The slides say “we will use ideas from variational inference”, and the next section does.</p>
+<div class="clarification callout callout-style-default callout-tip callout-titled" title="Recap: The reverse process">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-8-contents" aria-controls="callout-8" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Recap: The reverse process
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-8" class="callout-8-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>What the symbols stand for:</p>
+<ul>
+<li><span class="math inline">q(x_{t-1}\mid x_t)</span>: the true reverse step, which we cannot compute.</li>
+<li><span class="math inline">q(x_0)</span>: the data distribution, known only through training images.</li>
+<li><span class="math inline">p_\theta(x_{t-1}\mid x_t)</span>: our learned replacement for the true reverse step.</li>
+<li><span class="math inline">\mu_\theta(x_t, t)</span>: the network’s output, the mean of the learned reverse step.</li>
+<li><span class="math inline">\sigma_t^2</span>: the fixed variance of the learned reverse step.</li>
+</ul>
+<p>Taking the equations apart:</p>
+<ul>
+<li><span class="math inline">q(x_t\mid x_{t-1})</span> in Bayes’ theorem: the forward step, a known Gaussian.</li>
+<li><span class="math inline">q(x_{t-1})</span> and <span class="math inline">q(x_t)</span>: averages of known Gaussians over all clean images, weighted by the unknown data distribution. These block the computation.</li>
+<li><span class="math inline">p_\theta(x_T) = \mathcal N(0, I)</span>: the reverse chain starts where the forward chain ends.</li>
+<li><span class="math inline">\prod_t p_\theta(x_{t-1}\mid x_t)</span>: then it takes <span class="math inline">T</span> learned Gaussian steps back down.</li>
+</ul>
+<p>A teaching example, why the true reverse step depends on the data. Suppose the “data set” is two one-pixel images, <span class="math inline">x_0 = +1</span> and <span class="math inline">x_0 = -1</span>, each with probability <span class="math inline">\tfrac12</span>. Take one forward step with <span class="math inline">\beta_1 = 0.36</span>, so <span class="math inline">q(x_1\mid x_0) = \mathcal N(0.8x_0, 0.36)</span>, and suppose we observe <span class="math inline">x_1 = 0.4</span>.</p>
+<ul>
+<li>If <span class="math inline">x_0 = +1</span>: <span class="math inline">x_1</span> is <span class="math inline">0.4</span> below the mean <span class="math inline">0.8</span>. The Gaussian factor is <span class="math inline">\exp(-0.4^2/0.72) = \exp(-0.222)\approx0.801</span>.</li>
+<li>If <span class="math inline">x_0 = -1</span>: <span class="math inline">x_1</span> is <span class="math inline">1.2</span> above the mean <span class="math inline">-0.8</span>. The factor is <span class="math inline">\exp(-1.2^2/0.72) = \exp(-2)\approx0.135</span>.</li>
+<li>Bayes’ theorem with equal prior weights: <span class="math inline">q(x_0 = +1\mid x_1 = 0.4) = 0.801/(0.801 + 0.135)\approx0.86</span>.</li>
+<li>Check: the answer depended on the data distribution (the two images and their equal weights). With a different data set, the same <span class="math inline">x_1 = 0.4</span> would point elsewhere. Here the step was large, so the reverse distribution is two spikes, not a Gaussian; small steps are what make the Gaussian model of the reverse step reasonable.</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="section-takeaways callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways.</strong></p>
+<ul>
+<li>Running the noise process backwards exactly would require knowing the data distribution, which is what we are trying to learn. So the true reverse step is out of reach.</li>
+<li>Because each forward step is small, each true reverse step is nearly Gaussian. We therefore learn a Gaussian reverse step whose mean comes from a neural network, and train it to imitate the forward chain in reverse.</li>
+</ul>
+</div>
+</div>
+</section>
+<section id="sec-w10-bound" class="level2">
+<h2 class="anchored" data-anchor-id="sec-w10-bound">The variational bound</h2>
+<p>How do we fit <span class="math inline">\theta</span>? Ideally by maximum likelihood: maximize <span class="math inline">\log p_\theta(x_0)</span> on the training images. But <span class="math inline">p_\theta(x_0)</span> is the reverse chain’s distribution of the final image, which means integrating out every intermediate image <span class="math inline">x_1,\dots,x_T</span>, and that integral has no closed form. This is the same obstacle as the VAE’s evidence in Week 7 (<a href="week07.html#sec-w7-tut" class="quarto-xref"><span>Tutorial: the VAE as a latent variable model</span></a>), with the same fix.</p>
+<p>Read the diffusion model as a latent variable model. The observed variable is the clean image <span class="math inline">x_0</span>. The latent variables are the noisy images <span class="math inline">x_{1:T}</span>. The approximate posterior over the latents is the <strong>forward process</strong> <span class="math inline">q(x_{1:T}\mid x_0)</span>. Week 7’s identity (<a href="week07.html#sec-w7-why-lb" class="quarto-xref"><span>Why “evidence lower bound”?</span></a>) for this case is</p>
+<p><span class="math display">
+\begin{aligned}
+&amp;\mathrm{KL}\big(q(x_{1:T}\mid x_0)\,\|\,p_\theta(x_{1:T}\mid x_0)\big)\\
+&amp;\quad+ \mathbb E_{x_{1:T}\sim q}\left[\log\frac{p_\theta(x_{0:T})}{q(x_{1:T}\mid x_0)}\right] = \log p_\theta(x_0).
+\end{aligned}
+</span></p>
+<p>The second term on the left is the <strong><a href="https://en.wikipedia.org/wiki/Evidence_lower_bound">evidence lower bound</a></strong> (ELBO). The first is a <a href="https://en.wikipedia.org/wiki/Kullback%E2%80%93Leibler_divergence">Kullback–Leibler (KL) divergence</a>, which is never negative, so the ELBO is at most <span class="math inline">\log p_\theta(x_0)</span>. Flipping signs, the negative ELBO is an <strong>upper bound</strong> on the negative log-likelihood. Averaging over training images <span class="math inline">x_0\sim q(x_0)</span> gives the quantity the lecture minimizes:</p>
+<div class="boxed-eq">
+<p><span class="math display">L := \mathbb E_{x_{0:T}\sim q}\left[\log\frac{q(x_{1:T}\mid x_0)}{p_\theta(x_{0:T})}\right]\ \ge\ \mathbb E_{x_0\sim q}\big[-\log p_\theta(x_0)\big].</span></p>
+</div>
+<p>The expectation over <span class="math inline">x_{0:T}\sim q</span> means: pick a training image <span class="math inline">x_0</span>, then run the forward process on it. Minimizing <span class="math inline">L</span> is the same as maximizing the ELBO, and it pushes down an upper bound on the negative log-likelihood. This is why the slides call it a <strong>variational upper bound</strong>.</p>
+<p>One difference from the VAE matters a great deal. In a VAE the encoder <span class="math inline">q_\phi</span> had its own parameters <span class="math inline">\phi</span> and was trained. Here the “encoder” <span class="math inline">q</span> is the fixed forward process, with nothing to train. Only the reverse process <span class="math inline">p_\theta</span> is fitted.</p>
+<div class="clarification callout callout-style-default callout-tip callout-titled" title="Recap: The variational bound">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-10-contents" aria-controls="callout-10" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Recap: The variational bound
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-10" class="callout-10-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>What the symbols stand for:</p>
+<ul>
+<li><span class="math inline">\log p_\theta(x_0)</span>: the log-likelihood of a training image under the model, which we would like to maximize but cannot compute.</li>
+<li><span class="math inline">q(x_{1:T}\mid x_0)</span>: the forward process, playing the role of the approximate posterior over the latents <span class="math inline">x_{1:T}</span>.</li>
+<li><span class="math inline">p_\theta(x_{1:T}\mid x_0)</span>: the model’s true posterior over the latents, also intractable.</li>
+<li><span class="math inline">L</span>: the training objective, the negative ELBO averaged over training images.</li>
+</ul>
+<p>Taking the equations apart:</p>
+<ul>
+<li><span class="math inline">\mathrm{KL}(q\,\|\,p_\theta(\cdot\mid x_0))</span>: the gap between the forward process and the model’s own posterior. Never negative.</li>
+<li><span class="math inline">\mathbb E_q[\log p_\theta(x_{0:T})/q(x_{1:T}\mid x_0)]</span>: the ELBO. It needs only the joint <span class="math inline">p_\theta(x_{0:T})</span> and samples from <span class="math inline">q</span>, both available.</li>
+<li>Their sum, <span class="math inline">\log p_\theta(x_0)</span>: a fixed number for given <span class="math inline">\theta</span>, shared between the gap and the ELBO.</li>
+<li><span class="math inline">L</span>: the same ELBO with the fraction flipped (so the sign flips) and averaged over images. Small <span class="math inline">L</span> means a large ELBO.</li>
+</ul>
+<p>A teaching example, the bound in numbers. Suppose for one training image the model has <span class="math inline">\log p_\theta(x_0) = -1.2</span> and the KL gap is <span class="math inline">0.3</span>.</p>
+<ul>
+<li>ELBO <span class="math inline">= \log p_\theta(x_0) - \mathrm{KL} = -1.2 - 0.3 = -1.5</span>.</li>
+<li>The image’s contribution to <span class="math inline">L</span> is <span class="math inline">-\text{ELBO} = 1.5</span>.</li>
+<li>Check: <span class="math inline">1.5\ge-\log p_\theta(x_0) = 1.2</span>. The bound holds, and it is off by exactly the KL gap <span class="math inline">0.3</span>.</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="section-takeaways callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways.</strong></p>
+<ul>
+<li>Training a diffusion model is variational inference from Week 7 in disguise: the noisy images are the latent variables, and the forward noising process plays the encoder.</li>
+<li>The difference from a VAE is that this encoder is fixed. All the learning goes into the decoder, the reverse process.</li>
+</ul>
+</div>
+</div>
+</section>
+<section id="sec-w10-split" class="level2">
+<h2 class="anchored" data-anchor-id="sec-w10-split">Splitting the bound into one KL per step</h2>
+<p><span class="math inline">L</span> is an expectation over a whole chain of <span class="math inline">T</span> images. Can we break it into pieces we can actually compute?</p>
+<p>The plan is to rewrite the forward process so that each of its factors lines up with one factor of the reverse process. The obstacle is that the true reverse step <span class="math inline">q(x_{t-1}\mid x_t)</span> is intractable (<a href="#sec-w10-reverse" class="quarto-xref"><span>The reverse process</span></a>). The way around it is to <strong>also condition on <span class="math inline">x_0</span></strong>. Given the clean image, the reverse step is easy.</p>
+<p>By Bayes’ theorem, and the Markov property <span class="math inline">q(x_t\mid x_{t-1}, x_0) = q(x_t\mid x_{t-1})</span> (once <span class="math inline">x_{t-1}</span> is known, <span class="math inline">x_0</span> adds nothing about the next step),</p>
+<p><span class="math display">q(x_{t-1}\mid x_t, x_0) = \frac{q(x_t\mid x_{t-1})\,q(x_{t-1}\mid x_0)}{q(x_t\mid x_0)}.</span></p>
+<p>Every factor on the right is a Gaussian we know: one forward step, and two of the one-jump distributions of <a href="#sec-w10-marginal" class="quarto-xref"><span>Jumping to any step</span></a>. Rearranged, this expresses a forward step through the reverse-given-<span class="math inline">x_0</span> step:</p>
+<div class="boxed-eq">
+<p><span class="math display">q(x_t\mid x_{t-1}) = \frac{q(x_t\mid x_0)\,q(x_{t-1}\mid x_t, x_0)}{q(x_{t-1}\mid x_0)}.\qquad (*)</span></p>
+</div>
+<p>Now expand <span class="math inline">L</span>. First write out both chains:</p>
+<p><span class="math display">L = \mathbb E_q\left[\log\frac{\prod_{t=1}^Tq(x_t\mid x_{t-1})}{p_\theta(x_T)\prod_{t=1}^Tp_\theta(x_{t-1}\mid x_t)}\right].</span></p>
+<p>In the numerator, keep the <span class="math inline">t=1</span> factor <span class="math inline">q(x_1\mid x_0)</span> as it is and rewrite every factor with <span class="math inline">t\ge2</span> using <span class="math inline">(*)</span>:</p>
+<p><span class="math display">\prod_{t=1}^Tq(x_t\mid x_{t-1}) = q(x_1\mid x_0)\prod_{t=2}^T\frac{q(x_t\mid x_0)}{q(x_{t-1}\mid x_0)}\prod_{t=2}^Tq(x_{t-1}\mid x_t, x_0).</span></p>
+<p>The middle product <strong>telescopes</strong>: each numerator <span class="math inline">q(x_t\mid x_0)</span> cancels the next factor’s denominator, leaving only the last numerator and the first denominator,</p>
+<p><span class="math display">
+\begin{aligned}
+\prod_{t=2}^T\frac{q(x_t\mid x_0)}{q(x_{t-1}\mid x_0)} &amp;= \frac{q(x_2\mid x_0)}{q(x_1\mid x_0)}\cdot\frac{q(x_3\mid x_0)}{q(x_2\mid x_0)}\\
+&amp;\quad\cdots\frac{q(x_T\mid x_0)}{q(x_{T-1}\mid x_0)} = \frac{q(x_T\mid x_0)}{q(x_1\mid x_0)}.
+\end{aligned}
+</span></p>
+<p>The <span class="math inline">q(x_1\mid x_0)</span> then cancels the one we kept, and the numerator becomes <span class="math inline">q(x_T\mid x_0)\prod_{t=2}^Tq(x_{t-1}\mid x_t, x_0)</span>, which is the slide’s third line. Now pair each numerator factor with the denominator factor at the same step, and use <span class="math inline">\log(ab) = \log a + \log b</span>:</p>
+<p><span class="math display">
+\begin{aligned}
+L = \mathbb E_q\Bigg[&amp;\log\frac{q(x_T\mid x_0)}{p_\theta(x_T)}\\
+&amp;+ \sum_{t=2}^T\log\frac{q(x_{t-1}\mid x_t, x_0)}{p_\theta(x_{t-1}\mid x_t)}\\
+&amp;- \log p_\theta(x_0\mid x_1)\Bigg].
+\end{aligned}
+</span></p>
+<p>The expectation of the log of a ratio of two distributions, under the top one, is a KL divergence. So the lecture writes the bound as a sum of terms:</p>
+<div class="boxed-eq">
+<p><span class="math display">
+\begin{aligned}
+L = \mathbb E_q\Big[&amp;\underbrace{\mathrm{KL}\big(q(x_T\mid x_0)\,\|\,p_\theta(x_T)\big)}_{l_T}\\
+&amp;+ \sum_{t=2}^T\underbrace{\mathrm{KL}\big(q(x_{t-1}\mid x_t, x_0)\,\|\,p_\theta(x_{t-1}\mid x_t)\big)}_{l_{t-1}}\\
+&amp;\underbrace{-\log p_\theta(x_0\mid x_1)}_{l_0}\Big].
+\end{aligned}
+</span></p>
+</div>
+<p>Write <span class="math inline">L_t = \mathbb E_q[l_t]</span> for each piece. They do different jobs:</p>
+<ul>
+<li><strong><span class="math inline">L_T</span></strong> compares where the forward chain ends with where the reverse chain starts. Both are fixed (<span class="math inline">q</span> has no parameters, and <span class="math inline">p_\theta(x_T) = \mathcal N(0, I)</span>), so <span class="math inline">L_T</span> does not depend on <span class="math inline">\theta</span>. The slide calls it constant: it is constant in <span class="math inline">\theta</span> and can be ignored during training.</li>
+<li><strong><span class="math inline">L_{t-1}</span></strong> for <span class="math inline">t = 2,\dots,T</span> compares the learned reverse step with the reverse step <em>given the clean image</em>. Each is a KL between two Gaussians, which <a href="#sec-w10-posterior" class="quarto-xref"><span>The reverse step given the clean image</span></a> computes.</li>
+<li><strong><span class="math inline">L_0</span></strong> scores how well the last reverse step reproduces the clean image.</li>
+</ul>
+<div class="clarification callout callout-style-default callout-tip callout-titled" title="Recap: Splitting the bound into one KL per step">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-12-contents" aria-controls="callout-12" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Recap: Splitting the bound into one KL per step
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-12" class="callout-12-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>What the symbols stand for:</p>
+<ul>
+<li><span class="math inline">q(x_{t-1}\mid x_t, x_0)</span>: the reverse step given the clean image as well, tractable unlike <span class="math inline">q(x_{t-1}\mid x_t)</span>.</li>
+<li><span class="math inline">(*)</span>: the label for the rewritten forward step.</li>
+<li><span class="math inline">l_T</span>, <span class="math inline">l_{t-1}</span>, <span class="math inline">l_0</span>: the pieces of the bound for one sampled chain; <span class="math inline">L_t = \mathbb E_q[l_t]</span> is their average.</li>
+</ul>
+<p>Taking the equations apart:</p>
+<ul>
+<li><span class="math inline">q(x_t\mid x_{t-1}, x_0) = q(x_t\mid x_{t-1})</span>: the Markov property, which lets Bayes’ theorem produce <span class="math inline">(*)</span> with only known factors.</li>
+<li><span class="math inline">\prod_{t=2}^T q(x_t\mid x_0)/q(x_{t-1}\mid x_0) = q(x_T\mid x_0)/q(x_1\mid x_0)</span>: the telescoping product. Every middle term appears once on top and once on the bottom.</li>
+<li><span class="math inline">l_T</span>: start of the reverse chain against the end of the forward chain. No <span class="math inline">\theta</span> in it.</li>
+<li><span class="math inline">l_{t-1}</span>: one KL per step. This is where nearly all the training signal comes from.</li>
+<li><span class="math inline">l_0</span>: the final denoising step, scored as a log-likelihood of the clean image.</li>
+</ul>
+<p>A teaching example, the telescoping product with <span class="math inline">T = 3</span>. Suppose for some sampled chain the one-jump densities take the values <span class="math inline">q(x_1\mid x_0) = 0.4</span>, <span class="math inline">q(x_2\mid x_0) = 0.5</span>, <span class="math inline">q(x_3\mid x_0) = 0.2</span>.</p>
+<ul>
+<li>Product of ratios for <span class="math inline">t = 2, 3</span>: <span class="math inline">\dfrac{0.5}{0.4}\cdot\dfrac{0.2}{0.5} = 1.25\cdot0.4 = 0.5</span>.</li>
+<li>Telescoped form: <span class="math inline">\dfrac{q(x_3\mid x_0)}{q(x_1\mid x_0)} = \dfrac{0.2}{0.4} = 0.5</span>.</li>
+<li>Check: the same number, because the <span class="math inline">0.5</span> for <span class="math inline">q(x_2\mid x_0)</span> appeared once on top and once on the bottom.</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="section-takeaways callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways.</strong></p>
+<ul>
+<li>The true reverse step is intractable, but the reverse step <em>given the clean image</em> is not. Conditioning on <span class="math inline">x_0</span> is the move that makes the whole derivation work.</li>
+<li>With that move, the one big training objective becomes a sum of small ones: at every step, make the learned reverse step match the reverse step we could compute if we knew the clean image.</li>
+</ul>
+</div>
+</div>
+</section>
+<section id="sec-w10-posterior" class="level2">
+<h2 class="anchored" data-anchor-id="sec-w10-posterior">The reverse step given the clean image</h2>
+<p>What is <span class="math inline">q(x_{t-1}\mid x_t, x_0)</span>, concretely?</p>
+<p>Start from Bayes’ theorem in the form of <a href="#sec-w10-split" class="quarto-xref"><span>Splitting the bound into one KL per step</span></a>, and drop the denominator <span class="math inline">q(x_t\mid x_0)</span>, which does not depend on <span class="math inline">x_{t-1}</span>. Writing out the two Gaussian densities (one forward step, and one jump from <a href="#sec-w10-marginal" class="quarto-xref"><span>Jumping to any step</span></a>),</p>
+<p><span class="math display">
+\begin{aligned}
+q(x_{t-1}\mid x_t, x_0) &amp;\propto q(x_t\mid x_{t-1})\,q(x_{t-1}\mid x_0)\\
+&amp;\propto \exp\left(-\frac{\lVert x_t - \sqrt{\alpha_t}\,x_{t-1}\rVert^2}{2\beta_t}\right)\\
+&amp;\qquad\times\exp\left(-\frac{\lVert x_{t-1} - \sqrt{\bar\alpha_{t-1}}\,x_0\rVert^2}{2(1-\bar\alpha_{t-1})}\right).
+\end{aligned}
+</span></p>
+<p>As a function of <span class="math inline">x_{t-1}</span> the exponent is a quadratic, so the result is Gaussian. To find its mean and variance we <a href="https://en.wikipedia.org/wiki/Completing_the_square">complete the square</a> exactly as in Week 9 (<a href="week09.html#sec-w9-cts" class="quarto-xref"><span>Completing the square for Gaussians</span></a>): if <span class="math inline">\log p(w) = -\tfrac12w^\top Aw + w^\top b + \text{const}</span>, then <span class="math inline">w\sim\mathcal N(A^{-1}b, A^{-1})</span>.</p>
+<p><strong>The quadratic coefficient.</strong> Expanding the two squared norms, the terms quadratic in <span class="math inline">x_{t-1}</span> are <span class="math inline">-\tfrac12\lVert x_{t-1}\rVert^2</span> times</p>
+<p><span class="math display">
+\begin{aligned}
+A &amp;= \frac{\alpha_t}{\beta_t} + \frac{1}{1-\bar\alpha_{t-1}}\\
+&amp;= \frac{\alpha_t(1-\bar\alpha_{t-1}) + \beta_t}{\beta_t(1-\bar\alpha_{t-1})} = \frac{1-\bar\alpha_t}{\beta_t(1-\bar\alpha_{t-1})}.
+\end{aligned}
+</span></p>
+<p>The numerator simplifies because <span class="math inline">\alpha_t\bar\alpha_{t-1} = \bar\alpha_t</span> and <span class="math inline">\alpha_t + \beta_t = 1</span>, so <span class="math inline">\alpha_t - \bar\alpha_t + \beta_t = 1-\bar\alpha_t</span>.</p>
+<p><strong>The linear coefficient.</strong> The terms linear in <span class="math inline">x_{t-1}</span> are <span class="math inline">x_{t-1}^\top b</span> with</p>
+<p><span class="math display">b = \frac{\sqrt{\alpha_t}}{\beta_t}\,x_t + \frac{\sqrt{\bar\alpha_{t-1}}}{1-\bar\alpha_{t-1}}\,x_0.</span></p>
+<p><strong>Reading off the Gaussian.</strong> The covariance is <span class="math inline">A^{-1}I</span> and the mean is <span class="math inline">A^{-1}b</span>. Multiplying out gives the slide’s result:</p>
+<div class="boxed-eq">
+<p><span class="math display">q(x_{t-1}\mid x_t, x_0) = \mathcal N\big(\tilde\mu(x_t, x_0),\ \tilde\beta_tI\big),\qquad \tilde\beta_t = \frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\,\beta_t,</span> <span class="math display">\tilde\mu(x_t, x_0) = \frac{\sqrt{\alpha_t}\,(1-\bar\alpha_{t-1})}{1-\bar\alpha_t}\,x_t + \frac{\sqrt{\bar\alpha_{t-1}}\,\beta_t}{1-\bar\alpha_t}\,x_0.</span></p>
+</div>
+<p>The mean is a weighted combination of the noisy image <span class="math inline">x_t</span> and the clean image <span class="math inline">x_0</span>: the best guess for the previous step lies between where we are and where we started. The variance <span class="math inline">\tilde\beta_t</span> is a little smaller than <span class="math inline">\beta_t</span>, because knowing <span class="math inline">x_0</span> removes some uncertainty.</p>
+<section id="the-kl-term-becomes-a-squared-distance" class="level3">
+<h3 class="anchored" data-anchor-id="the-kl-term-becomes-a-squared-distance">The KL term becomes a squared distance</h3>
+<p>Each training term <span class="math inline">L_{t-1}</span> is a KL divergence between two Gaussians with covariances that are multiples of <span class="math inline">I</span>. For <span class="math inline">\mathcal N(m_1, aI)</span> and <span class="math inline">\mathcal N(m_2, bI)</span> in <span class="math inline">d</span> dimensions, the closed form is</p>
+<p><span class="math display">
+\begin{aligned}
+&amp;\mathrm{KL}\big(\mathcal N(m_1, aI)\,\|\,\mathcal N(m_2, bI)\big)\\
+&amp;\quad= \frac12\left(\frac{da}{b} + \frac{\lVert m_1 - m_2\rVert^2}{b} - d + d\log\frac{b}{a}\right).
+\end{aligned}
+</span></p>
+<p>(When the first covariance is <span class="math inline">aI</span>, Week 7’s formula, <a href="week07.html#sec-w7-tut-kl" class="quarto-xref"><span>The second term: a closed-form KL</span></a>, is the special case <span class="math inline">m_2 = 0</span>, <span class="math inline">b = 1</span>.) Here <span class="math inline">a = \tilde\beta_t</span> and <span class="math inline">b = \sigma_t^2</span> are fixed numbers, so every term except the one with the means is a constant that does not involve <span class="math inline">\theta</span>:</p>
+<div class="boxed-eq">
+<p><span class="math display">L_{t-1} = \mathbb E_q\left[\frac{\lVert\tilde\mu(x_t, x_0) - \mu_\theta(x_t, t)\rVert^2}{2\sigma_t^2}\right] + \text{const}.</span></p>
+</div>
+<p>Training the reverse step at step <span class="math inline">t</span> therefore means: make the network’s mean <span class="math inline">\mu_\theta(x_t, t)</span> close, in squared distance, to the mean <span class="math inline">\tilde\mu(x_t, x_0)</span> we could compute if we knew the clean image. The network never sees <span class="math inline">x_0</span>; it has to learn to produce that mean from <span class="math inline">x_t</span> alone.</p>
+<div class="clarification callout callout-style-default callout-tip callout-titled" title="Recap: The reverse step given the clean image">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-14-contents" aria-controls="callout-14" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Recap: The reverse step given the clean image
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-14" class="callout-14-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>What the symbols stand for:</p>
+<ul>
+<li><span class="math inline">\tilde\mu(x_t, x_0)</span>: the mean of the reverse step when the clean image is known, the training target.</li>
+<li><span class="math inline">\tilde\beta_t</span>: its variance, a fixed number.</li>
+<li><span class="math inline">A</span>, <span class="math inline">b</span>: the quadratic and linear coefficients we read off to complete the square.</li>
+<li><span class="math inline">\mu_\theta(x_t, t)</span>: the network’s mean, which must imitate <span class="math inline">\tilde\mu</span> without seeing <span class="math inline">x_0</span>.</li>
+</ul>
+<p>Taking the equations apart:</p>
+<ul>
+<li><span class="math inline">\lVert x_t - \sqrt{\alpha_t}\,x_{t-1}\rVert^2/2\beta_t</span>: the forward step’s penalty, small when <span class="math inline">x_{t-1}</span> shrunk by <span class="math inline">\sqrt{\alpha_t}</span> lands near <span class="math inline">x_t</span>.</li>
+<li><span class="math inline">\lVert x_{t-1} - \sqrt{\bar\alpha_{t-1}}\,x_0\rVert^2/2(1-\bar\alpha_{t-1})</span>: the jump’s penalty, small when <span class="math inline">x_{t-1}</span> is near the shrunken clean image.</li>
+<li><span class="math inline">\tilde\beta_t = 1/A</span>: the precisions of the two penalties add, so the variance is smaller than either alone.</li>
+<li><span class="math inline">\tilde\mu = A^{-1}b</span>: a weighted mix of <span class="math inline">x_t</span> and <span class="math inline">x_0</span>.</li>
+<li><span class="math inline">\lVert\tilde\mu - \mu_\theta\rVert^2/2\sigma_t^2</span>: the only part of the Gaussian KL that depends on <span class="math inline">\theta</span>.</li>
+</ul>
+<p>A teaching example, the two-step one-pixel chain. Keep <span class="math inline">\alpha_1 = 0.64</span>, <span class="math inline">\alpha_2 = 0.5625</span>, <span class="math inline">\beta_2 = 0.4375</span>, <span class="math inline">\bar\alpha_1 = 0.64</span>, <span class="math inline">\bar\alpha_2 = 0.36</span>, and the draw <span class="math inline">x_0 = 1</span>, <span class="math inline">x_2 = 1.0</span> from <a href="#sec-w10-marginal" class="quarto-xref"><span>Jumping to any step</span></a>. Take <span class="math inline">t = 2</span>.</p>
+<ul>
+<li><span class="math inline">A = 0.5625/0.4375 + 1/0.36 \approx 1.2857 + 2.7778 = 4.0635</span>, so <span class="math inline">1/A\approx0.2461</span>.</li>
+<li>Formula: <span class="math inline">\tilde\beta_2 = \dfrac{0.36}{0.64}\cdot0.4375 = 0.5625\cdot0.4375\approx0.2461</span>. Same.</li>
+<li>Weights in <span class="math inline">\tilde\mu</span>: on <span class="math inline">x_2</span>, <span class="math inline">\dfrac{0.75\cdot0.36}{0.64} = 0.421875</span>; on <span class="math inline">x_0</span>, <span class="math inline">\dfrac{0.8\cdot0.4375}{0.64} = 0.546875</span>.</li>
+<li><span class="math inline">\tilde\mu = 0.421875\cdot1.0 + 0.546875\cdot1 = 0.96875</span>.</li>
+<li>If the network outputs <span class="math inline">\mu_\theta = 1.1</span> and <span class="math inline">\sigma_2^2 = \beta_2 = 0.4375</span>, the term is <span class="math inline">(0.96875 - 1.1)^2/(2\cdot0.4375) = 0.01723/0.875\approx0.0197</span>.</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="section-takeaways callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways.</strong></p>
+<ul>
+<li>Once we know both the noisy image and the clean image, the previous step is an ordinary Gaussian, found by the same completing-the-square trick as Week 9’s posterior.</li>
+<li>Because both reverse distributions are Gaussian with fixed variances, each KL term is just a squared distance between two means. Training becomes regression: teach the network to output the mean it would compute if it could see the clean image.</li>
+</ul>
+</div>
+</div>
+</section>
+</section>
+<section id="sec-w10-eps" class="level2">
+<h2 class="anchored" data-anchor-id="sec-w10-eps">Predicting the noise</h2>
+<p>The target <span class="math inline">\tilde\mu(x_t, x_0)</span> is a mix of <span class="math inline">x_t</span> and <span class="math inline">x_0</span>. The network has <span class="math inline">x_t</span> already. Is there a simpler thing for it to predict?</p>
+<p>Recall from <a href="#sec-w10-marginal" class="quarto-xref"><span>Jumping to any step</span></a> that <span class="math inline">x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon</span>. Solve for the clean image, <span class="math inline">x_0 = \big(x_t - \sqrt{1-\bar\alpha_t}\,\epsilon\big)/\sqrt{\bar\alpha_t}</span>, and substitute into <span class="math inline">\tilde\mu</span>. Using <span class="math inline">\sqrt{\bar\alpha_t} = \sqrt{\alpha_t}\sqrt{\bar\alpha_{t-1}}</span>, the coefficient on <span class="math inline">x_t</span> becomes</p>
+<p><span class="math display">
+\begin{aligned}
+&amp;\frac{\sqrt{\alpha_t}\,(1-\bar\alpha_{t-1})}{1-\bar\alpha_t} + \frac{\beta_t}{\sqrt{\alpha_t}\,(1-\bar\alpha_t)}\\
+&amp;\quad= \frac{\alpha_t(1-\bar\alpha_{t-1}) + \beta_t}{\sqrt{\alpha_t}\,(1-\bar\alpha_t)} = \frac{1}{\sqrt{\alpha_t}},
+\end{aligned}
+</span></p>
+<p>by the same simplification as for <span class="math inline">A</span> in <a href="#sec-w10-posterior" class="quarto-xref"><span>The reverse step given the clean image</span></a>. The coefficient on <span class="math inline">\epsilon</span> becomes <span class="math inline">-\beta_t/\big(\sqrt{\alpha_t}\sqrt{1-\bar\alpha_t}\big)</span>. Together:</p>
+<div class="boxed-eq">
+<p><span class="math display">\tilde\mu(x_t, x_0) = \frac{1}{\sqrt{\alpha_t}}\left(x_t - \frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\,\epsilon\right).</span></p>
+</div>
+<p>The target mean is “take the noisy image, subtract a scaled copy of the noise that was added, and undo the shrink.” Everything in it is known to the network except one thing: the noise <span class="math inline">\epsilon</span>. So the lecture builds the network to <strong>predict the noise</strong>.</p>
+<div class="definition-block">
+<p><strong>Definition.</strong> In the <strong>noise-prediction parameterization</strong>, a neural network <span class="math inline">\epsilon_\theta(x_t, t)</span> takes a noisy image and its step number and outputs a guess of the noise <span class="math inline">\epsilon</span> in it. The reverse-step mean is then defined by plugging that guess into the formula for <span class="math inline">\tilde\mu</span>: <span class="math display">\mu_\theta(x_t, t) := \frac{1}{\sqrt{\alpha_t}}\left(x_t - \frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\,\epsilon_\theta(x_t, t)\right).</span></p>
+</div>
+<section id="the-training-objective" class="level3">
+<h3 class="anchored" data-anchor-id="the-training-objective">The training objective</h3>
+<p>With both means in this form, the difference is only in the noise term:</p>
+<p><span class="math display">\tilde\mu - \mu_\theta = \frac{\beta_t}{\sqrt{\alpha_t}\sqrt{1-\bar\alpha_t}}\big(\epsilon_\theta(x_t, t) - \epsilon\big).</span></p>
+<p>Squaring and dividing by <span class="math inline">2\sigma_t^2</span> turns <span class="math inline">L_{t-1}</span> of <a href="#sec-w10-posterior" class="quarto-xref"><span>The reverse step given the clean image</span></a> into</p>
+<div class="boxed-eq">
+<p><span class="math display">
+\begin{aligned}
+L_{t-1} &amp;= \lambda_t\ \mathbb E_{x_0\sim q,\ \epsilon\sim\mathcal N(0,I)}\Big[\big\lVert\epsilon_\theta(x_t, t) - \epsilon\big\rVert^2\Big],\\
+\lambda_t &amp;= \frac{\beta_t^2}{2\sigma_t^2\,\alpha_t\,(1-\bar\alpha_t)},\\
+x_t &amp;=\sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,
+\end{aligned}
+</span></p>
+</div>
+<p>up to the constant, which we drop. The expectation is over a training image and a noise draw; <span class="math inline">x_t</span> is built from them in one shot.</p>
+<p><strong>Dropping the weights.</strong> Ho et al.&nbsp;(2020) observed that samples come out better if the weight <span class="math inline">\lambda_t</span> is simply replaced by <span class="math inline">1</span>. That gives the <strong>simplified loss</strong></p>
+<div class="boxed-eq">
+<p><span class="math display">
+\begin{aligned}
+L^{\text{simple}}_{t-1} &amp;= \mathbb E_{x_0\sim q,\ \epsilon\sim\mathcal N(0,I)}\Big[\big\lVert\epsilon_\theta(x_t, t) - \epsilon\big\rVert^2\Big],\\
+x_t &amp;= \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon.
+\end{aligned}
+</span></p>
+</div>
+<p>In words: take a training image, add a known amount of noise in one shot, and ask the network to say what noise was added. The loss is the squared error of that guess, an ordinary <a href="https://en.wikipedia.org/wiki/Mean_squared_error">mean squared error</a> regression. Setting <span class="math inline">\lambda_t = 1</span> means the result is no longer exactly the variational bound; it is a reweighted version that the paper found works better in practice.</p>
+<div class="clarification callout callout-style-default callout-tip callout-titled" title="Recap: Predicting the noise">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-16-contents" aria-controls="callout-16" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Recap: Predicting the noise
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-16" class="callout-16-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>What the symbols stand for:</p>
+<ul>
+<li><span class="math inline">\epsilon</span>: the true noise used to make <span class="math inline">x_t</span> from <span class="math inline">x_0</span>, known during training.</li>
+<li><span class="math inline">\epsilon_\theta(x_t, t)</span>: the network’s guess of that noise. This is the network we train.</li>
+<li><span class="math inline">\lambda_t</span>: the weight the variational bound puts on step <span class="math inline">t</span>’s squared error.</li>
+<li><span class="math inline">L^{\text{simple}}_{t-1}</span>: the loss with every <span class="math inline">\lambda_t</span> replaced by 1.</li>
+</ul>
+<p>Taking the equations apart:</p>
+<ul>
+<li><span class="math inline">x_0 = (x_t - \sqrt{1-\bar\alpha_t}\,\epsilon)/\sqrt{\bar\alpha_t}</span>: knowing the noise is the same as knowing the clean image.</li>
+<li><span class="math inline">\tilde\mu = \frac{1}{\sqrt{\alpha_t}}(x_t - \frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon)</span>: subtract the right fraction of the noise, then divide out the shrink.</li>
+<li><span class="math inline">\mu_\theta</span>: the same formula with the guess <span class="math inline">\epsilon_\theta</span> in place of <span class="math inline">\epsilon</span>.</li>
+<li><span class="math inline">\lambda_t\,\lVert\epsilon_\theta - \epsilon\rVert^2</span>: the squared mean error, rewritten as a squared noise error times a step-dependent constant.</li>
+<li><span class="math inline">L^{\text{simple}}</span>: drop the constant, keep the regression.</li>
+</ul>
+<p>A teaching example, one training example at <span class="math inline">t = 2</span>. Use the one-pixel chain: <span class="math inline">x_0 = 1</span>, <span class="math inline">\epsilon = 0.5</span>, so <span class="math inline">x_2 = 0.6 + 0.8\cdot0.5 = 1.0</span>. Suppose the network guesses <span class="math inline">\epsilon_\theta(1.0, 2) = 0.3</span>.</p>
+<ul>
+<li>Recover the clean image from the true noise: <span class="math inline">(1.0 - 0.8\cdot0.5)/0.6 = 0.6/0.6 = 1</span>. Correct.</li>
+<li>Target mean: <span class="math inline">\tilde\mu = \frac{1}{0.75}\big(1.0 - \frac{0.4375}{0.8}\cdot0.5\big) = \frac{1 - 0.2734}{0.75} = 0.96875</span>, the value found in <a href="#sec-w10-posterior" class="quarto-xref"><span>The reverse step given the clean image</span></a>.</li>
+<li>Network mean: <span class="math inline">\mu_\theta = \frac{1}{0.75}\big(1.0 - 0.546875\cdot0.3\big)\approx1.1146</span>.</li>
+<li>Squared mean error: <span class="math inline">(0.96875 - 1.1146)^2\approx0.02127</span>.</li>
+<li>Squared noise error times <span class="math inline">\beta_2^2/(\alpha_2(1-\bar\alpha_2))</span>: <span class="math inline">(0.3 - 0.5)^2\cdot\dfrac{0.1914}{0.5625\cdot0.64} = 0.04\cdot0.5317\approx0.02127</span>. Same.</li>
+<li>Simplified loss for this example: <span class="math inline">(0.3 - 0.5)^2 = 0.04</span>.</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="section-takeaways callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways.</strong></p>
+<ul>
+<li>The target mean is “the noisy image minus some of its noise, rescaled”, and the network can already see the noisy image. So the only thing it really has to learn is which noise was added.</li>
+<li>Training a diffusion model is therefore plain regression: noise a real image by a known amount, ask the network to name the noise, and penalize the squared error. Dropping the bound’s step weights makes this even simpler and, empirically, works better.</li>
+</ul>
+</div>
+</div>
+</section>
+</section>
+<section id="sec-w10-sample" class="level2">
+<h2 class="anchored" data-anchor-id="sec-w10-sample">Generating samples</h2>
+<p>Once <span class="math inline">\epsilon_\theta</span> is trained, how do we generate an image?</p>
+<p>We run the learned reverse chain. Start from <span class="math inline">x_T\sim\mathcal N(0, I)</span>. For <span class="math inline">t = T,\dots,1</span>, sample <span class="math inline">x_{t-1}\sim p_\theta(x_{t-1}\mid x_t) = \mathcal N(\mu_\theta(x_t, t), \sigma_t^2I)</span>. Written with the reparameterization and the noise-prediction mean (and <span class="math inline">1-\alpha_t = \beta_t</span>),</p>
+<div class="boxed-eq">
+<p><span class="math display">x_{t-1} = \frac{1}{\sqrt{\alpha_t}}\left(x_t - \frac{1-\alpha_t}{\sqrt{1-\bar\alpha_t}}\,\epsilon_\theta(x_t, t)\right) + \sigma_tz.</span></p>
+</div>
+<p>Here <span class="math inline">z\sim\mathcal N(0, I)</span> is drawn fresh at each step. Each step removes the network’s estimate of a fraction of the noise, undoes the shrink, and then adds a little <strong>fresh</strong> noise <span class="math inline">\sigma_tz</span>. The fresh noise is what makes the reverse process random, so different runs give different images.</p>
+<p>The lecture’s summary slide puts training and sampling side by side, as in Ho et al.&nbsp;(2020):</p>
+<div class="algorithm">
+<p><strong>Training</strong></p>
+<p>Repeat until converged:</p>
+<ol type="1">
+<li>Pick a training image <span class="math inline">x_0\sim q(x_0)</span>.</li>
+<li>Pick a step <span class="math inline">t</span> uniformly from <span class="math inline">\{1,\dots,T\}</span>.</li>
+<li>Draw noise <span class="math inline">\epsilon\sim\mathcal N(0, I)</span>.</li>
+<li>Take a gradient descent step on <span class="math inline">\nabla_\theta\big\lVert\epsilon - \epsilon_\theta\big(\sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,\ t\big)\big\rVert^2</span>.</li>
+</ol>
+</div>
+<div class="algorithm">
+<p><strong>Sampling</strong></p>
+<ol type="1">
+<li>Draw <span class="math inline">x_T\sim\mathcal N(0, I)</span>.</li>
+<li>For <span class="math inline">t = T,\dots,1</span>:
+<ol type="a">
+<li>Draw <span class="math inline">z\sim\mathcal N(0, I)</span> if <span class="math inline">t&gt;1</span>; otherwise set <span class="math inline">z = 0</span>.</li>
+<li>Set <span class="math inline">x_{t-1} = \frac{1}{\sqrt{\alpha_t}}\Big(x_t - \frac{1-\alpha_t}{\sqrt{1-\bar\alpha_t}}\,\epsilon_\theta(x_t, t)\Big) + \sigma_tz</span>.</li>
+</ol></li>
+<li>Return <span class="math inline">x_0</span>.</li>
+</ol>
+</div>
+<p>Two details the algorithms make explicit:</p>
+<ul>
+<li><strong>Training picks one step at random.</strong> The full loss is a sum over all steps. Picking <span class="math inline">t</span> uniformly and training on that one term is a Monte Carlo estimate of the sum (Week 4’s idea of replacing a sum by random draws, <a href="week04.html#sec-simplemc" class="quarto-xref"><span>Simple Monte Carlo</span></a>), and it means each gradient step needs only one network evaluation. The training loop runs over every <span class="math inline">t</span> from 1 to <span class="math inline">T</span>, including <span class="math inline">t = 1</span>, so the final step is trained with the same noise-prediction loss; the slides do not treat <span class="math inline">L_0</span> separately.</li>
+<li><strong>No fresh noise on the last step.</strong> The sampling slide writes <span class="math inline">+\sigma_tz</span> at every step, but the algorithm sets <span class="math inline">z = 0</span> when <span class="math inline">t = 1</span>. The last step returns the network’s mean as the final image, without adding noise on top.</li>
+</ul>
+<div class="clarification callout callout-style-default callout-tip callout-titled" title="Recap: Generating samples">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-18-contents" aria-controls="callout-18" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Recap: Generating samples
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-18" class="callout-18-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>What the symbols stand for:</p>
+<ul>
+<li><span class="math inline">x_T</span>: the starting point, pure standard Gaussian noise.</li>
+<li><span class="math inline">\epsilon_\theta(x_t, t)</span>: the trained network’s estimate of the noise in <span class="math inline">x_t</span>.</li>
+<li><span class="math inline">\sigma_t</span>: the standard deviation of the fresh noise added on the way down.</li>
+<li><span class="math inline">z</span>: the fresh standard Gaussian noise for one reverse step, set to <span class="math inline">0</span> on the last one.</li>
+</ul>
+<p>Taking the equations apart:</p>
+<ul>
+<li><span class="math inline">\frac{1-\alpha_t}{\sqrt{1-\bar\alpha_t}}\,\epsilon_\theta(x_t, t)</span>: the part of <span class="math inline">x_t</span>’s noise this one step removes.</li>
+<li><span class="math inline">\frac{1}{\sqrt{\alpha_t}}(\cdots)</span>: undo the forward step’s shrink.</li>
+<li><span class="math inline">\sigma_tz</span>: fresh noise, so the reverse step is a sample from <span class="math inline">\mathcal N(\mu_\theta, \sigma_t^2I)</span> rather than its mean.</li>
+<li>The loops: training touches one random <span class="math inline">t</span> per update; sampling must visit all <span class="math inline">T</span> steps in order.</li>
+</ul>
+<p>A teaching example, sampling the two-step one-pixel chain. Keep <span class="math inline">\alpha_1 = 0.64</span>, <span class="math inline">\bar\alpha_1 = 0.64</span>, <span class="math inline">\alpha_2 = 0.5625</span>, <span class="math inline">\bar\alpha_2 = 0.36</span>, and take <span class="math inline">\sigma_t^2 = \beta_t</span>, so <span class="math inline">\sigma_2 = \sqrt{0.4375}\approx0.661</span>.</p>
+<ul>
+<li>Start: draw <span class="math inline">x_2 = 1.0</span>. Suppose the network says <span class="math inline">\epsilon_\theta(1.0, 2) = 0.5</span>.</li>
+<li>Step <span class="math inline">t = 2</span>: mean <span class="math inline">\frac{1}{0.75}\big(1.0 - \frac{0.4375}{0.8}\cdot0.5\big) = 0.96875</span>. Draw <span class="math inline">z = -0.2</span>: <span class="math inline">x_1 = 0.96875 + 0.661\cdot(-0.2)\approx0.8365</span>.</li>
+<li>Step <span class="math inline">t = 1</span>: suppose <span class="math inline">\epsilon_\theta(0.8365, 1) = 0.1</span>. Here <span class="math inline">\frac{1-\alpha_1}{\sqrt{1-\bar\alpha_1}} = \frac{0.36}{0.6} = 0.6</span> and <span class="math inline">z = 0</span>, so <span class="math inline">x_0 = \frac{1}{0.8}(0.8365 - 0.6\cdot0.1) = 1.25\cdot0.7765\approx0.971</span>.</li>
+<li>Check: the output is close to the training pixel value <span class="math inline">1</span> that these numbers were built around, and the last step added no fresh noise.</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="section-takeaways callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways.</strong></p>
+<ul>
+<li>Generating an image means running the learned denoiser backwards from pure noise, one step at a time: remove some predicted noise, rescale, add a little fresh noise.</li>
+<li>Training is cheap per update (one random step, one network call), but sampling is expensive: it must run the network once for every one of the <span class="math inline">T</span> steps, in order.</li>
+</ul>
+</div>
+</div>
+</section>
+<section id="sec-w10-design" class="level2">
+<h2 class="anchored" data-anchor-id="sec-w10-design">Design choices</h2>
+<p>What network and what numbers does the lecture use in practice?</p>
+<p><strong>The network.</strong> <span class="math inline">\epsilon_\theta(x_t, t)</span> is a <strong><a href="https://en.wikipedia.org/wiki/U-Net">U-Net</a></strong>, an image-to-image network originally designed for image segmentation, whose output has the same size as its input. The slides note that it uses <a href="https://en.wikipedia.org/wiki/Residual_neural_network">residual</a> blocks and <a href="https://en.wikipedia.org/wiki/Attention_(machine_learning)">self-attention</a> layers; the course does not go into the architecture. The weights are <strong>shared across time</strong>: one network handles every step, and it is told which step it is on through its input <span class="math inline">t</span>. It is not <span class="math inline">T</span> separate networks.</p>
+<p><strong>The schedule and variances.</strong> The slides list the settings of Ho et al.&nbsp;(2020):</p>
+<ul>
+<li><span class="math inline">\beta_t</span> increases <strong>linearly</strong> from <span class="math inline">\beta_1 = 10^{-4}</span> to <span class="math inline">\beta_T = 0.02</span>.</li>
+<li>The reverse-step variance is set to <span class="math inline">\sigma_t^2 = \beta_t</span>. A more general choice is a trainable full covariance matrix <span class="math inline">\Sigma_\theta(x_t, t)</span>.</li>
+<li><span class="math inline">T = 1000</span> steps.</li>
+<li>Fancier schedules for <span class="math inline">\beta_t</span> can reduce the loss further (Nichol and Dhariwal, 2021).</li>
+</ul>
+<p>These choices make each step small, which is what justifies the Gaussian reverse step of <a href="#sec-w10-reverse" class="quarto-xref"><span>The reverse process</span></a>, and they make <span class="math inline">\bar\alpha_T</span> close to zero, which is what lets sampling start from <span class="math inline">\mathcal N(0, I)</span> (<a href="#sec-w10-marginal" class="quarto-xref"><span>Jumping to any step</span></a>). Figure 2 plots the result. The product <span class="math inline">\bar\alpha_{1000}</span> comes out at about <span class="math inline">4\times10^{-5}</span>, so the clean image keeps a weight of <span class="math inline">\sqrt{\bar\alpha_{1000}}\approx0.006</span> at the end of the chain.</p>
+<div class="clarification callout callout-style-default callout-tip callout-titled" title="Recap: Design choices">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-20-contents" aria-controls="callout-20" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Recap: Design choices
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-20" class="callout-20-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>What the symbols stand for:</p>
+<ul>
+<li><span class="math inline">\beta_1 = 10^{-4}</span>, <span class="math inline">\beta_T = 0.02</span>: the first and last noise variances of the schedule.</li>
+<li><span class="math inline">T = 1000</span>: the number of noising steps, and so the number of network calls per generated image.</li>
+<li><span class="math inline">\sigma_t^2 = \beta_t</span>: the chosen reverse-step variance.</li>
+<li><span class="math inline">\Sigma_\theta(x_t, t)</span>: the alternative of a learned covariance.</li>
+</ul>
+<p>Taking the equations apart:</p>
+<ul>
+<li>Linear schedule: <span class="math inline">\beta_t = 10^{-4} + (t-1)\cdot\dfrac{0.02 - 10^{-4}}{T-1}</span>, rising by the same amount every step.</li>
+<li><span class="math inline">\sigma_t^2 = \beta_t</span>: the reverse step adds as much fresh noise as the forward step did.</li>
+<li><span class="math inline">\bar\alpha_T = \prod_t(1-\beta_t)</span>: small because a thousand factors slightly below 1 multiply to almost nothing.</li>
+</ul>
+<p>A teaching example, reading the schedule at the middle step.</p>
+<ul>
+<li><span class="math inline">\beta_{500} = 10^{-4} + 499\cdot\dfrac{0.0199}{999}\approx0.0001 + 0.00994 = 0.01004</span>.</li>
+<li>With <span class="math inline">\sigma_t^2 = \beta_t</span>, the fresh noise at step 500 has standard deviation <span class="math inline">\sqrt{0.01004}\approx0.100</span>.</li>
+<li>Image weight there (Figure 2): <span class="math inline">\sqrt{\bar\alpha_{500}}\approx0.28</span>, noise weight <span class="math inline">\sqrt{1-\bar\alpha_{500}}\approx0.96</span>.</li>
+<li>Check: <span class="math inline">0.28^2 + 0.96^2\approx0.08 + 0.92 = 1.00</span>, as the one-jump formula requires.</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="section-takeaways callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways.</strong></p>
+<ul>
+<li>A single network, told the step number, does all the denoising. It sees the step number because the right amount of noise to remove depends on how noisy the image is.</li>
+<li>The schedule is a balance: steps small enough that each reverse step is close to Gaussian, and enough of them that the chain ends in pure noise. The price is a thousand network calls per generated image.</li>
+</ul>
+</div>
+</div>
+</section>
+<section id="sec-w10-vae" class="level2">
+<h2 class="anchored" data-anchor-id="sec-w10-vae">Comparison with VAEs</h2>
+<p>How does a diffusion model relate to the VAE of Week 7?</p>
+<div style="overflow-x:auto; margin:1.5rem 0;">
+<svg viewbox="0 0 640 350" width="100%" style="max-width:640px;display:block;margin:auto;font-family:Helvetica,'Helvetica Neue',Arial,sans-serif;" role="img" aria-label="Top, the VAE: a tall input box x feeds a trained encoder q phi of z given x, which narrows to a short latent box z, which feeds a trained decoder p theta of x given z, which widens to an output box x prime. Bottom, the diffusion model: a chain of equally tall boxes x0, x1, x2, dots, xT. Solid arrows run left to right and are labelled fixed. Dashed arrows run right to left and are labelled trained.">
+<text x="320" y="32" text-anchor="middle" font-size="24" font-weight="600" fill="#333">VAE and diffusion model</text>
+<defs><marker id="w10ah3" viewbox="0 0 10 10" refx="9" refy="5" markerwidth="7" markerheight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"></path></marker></defs>
+<text x="20" y="66" font-size="16" font-weight="600" fill="#333">VAE</text>
+<rect x="30" y="76" width="46" height="76" rx="4" fill="#C6DEF1" stroke="#5795C7" stroke-width="1.6"></rect><text x="53.0" y="120.0" text-anchor="middle" font-size="18" font-weight="600" fill="#205279">x</text>
+<line x1="78" y1="114.0" x2="108" y2="114.0" stroke="#555" stroke-width="1.8" marker-end="url(#w10ah3)"></line>
+<polygon points="110,76.0 250,97.0 250,131.0 110,152.0" fill="#C9E4DE" stroke="#57C7AE" stroke-width="1.6"></polygon><text x="180.0" y="112.0" text-anchor="middle" font-size="16" font-weight="600" fill="#207965">encoder</text><text x="180.0" y="132.0" text-anchor="middle" font-size="14" fill="#207965">trained</text>
+<line x1="252" y1="114.0" x2="282" y2="114.0" stroke="#555" stroke-width="1.8" marker-end="url(#w10ah3)"></line>
+<rect x="284" y="97.0" width="46" height="34" rx="4" fill="#F2C6DE" stroke="#C75794" stroke-width="1.6"></rect><text x="307.0" y="120.0" text-anchor="middle" font-size="18" font-weight="600" fill="#792051">z</text>
+<line x1="332" y1="114.0" x2="362" y2="114.0" stroke="#555" stroke-width="1.8" marker-end="url(#w10ah3)"></line>
+<polygon points="364,97.0 504,76.0 504,152.0 364,131.0" fill="#F7D9C4" stroke="#C78557" stroke-width="1.6"></polygon><text x="434.0" y="112.0" text-anchor="middle" font-size="16" font-weight="600" fill="#794520">decoder</text><text x="434.0" y="132.0" text-anchor="middle" font-size="14" fill="#794520">trained</text>
+<line x1="506" y1="114.0" x2="536" y2="114.0" stroke="#555" stroke-width="1.8" marker-end="url(#w10ah3)"></line>
+<rect x="538" y="76" width="46" height="76" rx="4" fill="#C6DEF1" stroke="#5795C7" stroke-width="1.6"></rect><text x="561.0" y="120.0" text-anchor="middle" font-size="18" font-weight="600" fill="#205279">x'</text>
+<text x="307" y="178" text-anchor="middle" font-size="14" fill="#555">z is smaller than x</text>
+<text x="20" y="214" font-size="16" font-weight="600" fill="#333">Diffusion model</text>
+<rect x="30" y="226" width="46" height="76" rx="4" fill="#C6DEF1" stroke="#5795C7" stroke-width="1.6"></rect><text x="53.0" y="270.0" text-anchor="middle" font-size="18" font-weight="600" fill="#205279">x0</text>
+<rect x="150" y="226" width="46" height="76" rx="4" fill="#FAEDCB" stroke="#C7A857" stroke-width="1.6"></rect><text x="173.0" y="270.0" text-anchor="middle" font-size="18" font-weight="600" fill="#796020">x1</text>
+<rect x="270" y="226" width="46" height="76" rx="4" fill="#FAEDCB" stroke="#C7A857" stroke-width="1.6"></rect><text x="293.0" y="270.0" text-anchor="middle" font-size="18" font-weight="600" fill="#796020">x2</text>
+<text x="430" y="270" text-anchor="middle" font-size="22" fill="#555">. . .</text>
+<rect x="538" y="226" width="46" height="76" rx="4" fill="#F2C6DE" stroke="#C75794" stroke-width="1.6"></rect><text x="561.0" y="270.0" text-anchor="middle" font-size="18" font-weight="600" fill="#792051">xT</text>
+<line x1="78" y1="250" x2="148" y2="250" stroke="#555" stroke-width="1.8" marker-end="url(#w10ah3)"></line>
+<line x1="148" y1="278" x2="78" y2="278" stroke="#555" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#w10ah3)"></line>
+<line x1="198" y1="250" x2="268" y2="250" stroke="#555" stroke-width="1.8" marker-end="url(#w10ah3)"></line>
+<line x1="268" y1="278" x2="198" y2="278" stroke="#555" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#w10ah3)"></line>
+<line x1="318" y1="250" x2="388" y2="250" stroke="#555" stroke-width="1.8" marker-end="url(#w10ah3)"></line>
+<line x1="388" y1="278" x2="318" y2="278" stroke="#555" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#w10ah3)"></line>
+<line x1="472" y1="250" x2="536" y2="250" stroke="#555" stroke-width="1.8" marker-end="url(#w10ah3)"></line>
+<line x1="536" y1="278" x2="472" y2="278" stroke="#555" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#w10ah3)"></line>
+<text x="113" y="244" text-anchor="middle" font-size="14" fill="#555">fixed</text>
+<text x="113" y="296" text-anchor="middle" font-size="14" fill="#555">trained</text>
+<text x="307" y="330" text-anchor="middle" font-size="14" fill="#555">every xt has the same size as x0</text>
+</svg>
+</div>
+<p><strong>Figure 3.</strong> Redrawn from the lecture’s comparison slide. Top: a VAE encodes <span class="math inline">x</span> to a short code <span class="math inline">z</span> and decodes it back, with both halves trained. Bottom: a diffusion model’s “encoder” is the fixed forward chain and its “decoder” the trained reverse chain, and every latent <span class="math inline">x_t</span> is as large as the image.</p>
+<p>The slides list four points:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th></th>
+<th>VAE (Week 7)</th>
+<th>Diffusion model</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Where the latent ends up</td>
+<td>isotropic Gaussian <span class="math inline">\mathcal N(0, I)</span></td>
+<td>isotropic Gaussian <span class="math inline">\mathcal N(0, I)</span></td>
+</tr>
+<tr class="even">
+<td>Size of the latent</td>
+<td>smaller than the input (<span class="math inline">M &lt; D</span>)</td>
+<td>the same as the input (<span class="math inline">x_t\in\mathbb R^d</span>)</td>
+</tr>
+<tr class="odd">
+<td>Encoder</td>
+<td><span class="math inline">q_\phi(z\mid x)</span>, <strong>trained</strong></td>
+<td>the forward process, <strong>fixed</strong></td>
+</tr>
+<tr class="even">
+<td>Decoder</td>
+<td><span class="math inline">p_\theta(x\mid z)</span>, trained</td>
+<td>the reverse process, trained</td>
+</tr>
+</tbody>
+</table>
+<p>Both are trained with the same objective, the ELBO (<a href="#sec-w10-bound" class="quarto-xref"><span>The variational bound</span></a>). The VAE decodes in one network call; the diffusion model decodes in <span class="math inline">T</span> small steps.</p>
+<div class="clarification callout callout-style-default callout-tip callout-titled" title="Recap: Comparison with VAEs">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-22-contents" aria-controls="callout-22" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Recap: Comparison with VAEs
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-22" class="callout-22-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Key terms:</p>
+<ul>
+<li><strong>Isotropic Gaussian</strong>: <span class="math inline">\mathcal N(0, I)</span>, the same independent spread in every direction. Both models generate by decoding a draw from it.</li>
+<li><strong>Latent dimension</strong>: the length of the latent vector, <span class="math inline">M</span> for a VAE and <span class="math inline">d</span> for a diffusion model.</li>
+<li><strong>Fixed vs trained encoder</strong>: whether the map from data to latent has parameters to fit.</li>
+</ul>
+<p>Taking the comparison apart:</p>
+<ul>
+<li>Same prior: both models start generation from standard Gaussian noise.</li>
+<li>Different latent size: a VAE compresses; a diffusion model does not.</li>
+<li>Different encoder: the VAE learns its encoder; the diffusion model writes it down.</li>
+<li>Same objective: both maximize an ELBO, with the encoder as the approximate posterior.</li>
+</ul>
+<p>A teaching example, the 8-by-8 image of Figure 1.</p>
+<ul>
+<li>A VAE with the <span class="math inline">M = 2</span> latent space of Week 7’s tutorial plots (<a href="week07.html#sec-w7-tut" class="quarto-xref"><span>Tutorial: the VAE as a latent variable model</span></a>) would encode its 64 pixels into 2 numbers, then decode with one network call.</li>
+<li>The diffusion model’s latent <span class="math inline">x_T</span> has 64 numbers, as do all of <span class="math inline">x_1,\dots,x_{999}</span>, and decoding takes <span class="math inline">T = 1000</span> calls of <span class="math inline">\epsilon_\theta</span>.</li>
+<li>Check: in both, generation starts from a draw of <span class="math inline">\mathcal N(0, I)</span>: of length 2 for the VAE, of length 64 for the diffusion model.</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="section-takeaways callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways.</strong></p>
+<ul>
+<li>A diffusion model is a VAE with three changes: the encoder is a fixed noising recipe, the latent is as big as the image, and decoding happens in many small steps instead of one.</li>
+<li>Fixing the encoder means only the decoder has to be learned, at the cost of slow generation.</li>
+</ul>
+</div>
+</div>
+</section>
+<section id="sec-w10-cond" class="level2">
+<h2 class="anchored" data-anchor-id="sec-w10-cond">Conditional generation</h2>
+<p>The text-to-image examples follow a written caption. The model built so far generates images with no say over what they show. How do we steer it?</p>
+<p>Suppose we want to generate an image <span class="math inline">x_0</span> that matches some <strong>condition</strong> <span class="math inline">y</span>: a class label such as “dog”, or a caption. The training data are now pairs <span class="math inline">(x_0, y)</span>. The slides show two more examples (from Midjourney and DALL·E 3) generated from captions.</p>
+<p>The change goes entirely into the reverse process. The forward process still just adds noise to <span class="math inline">x_0</span> and never looks at <span class="math inline">y</span>. The reverse process gets <span class="math inline">y</span> as an extra input at every step:</p>
+<div class="definition-block">
+<p><strong>Definition.</strong> A <strong>conditional diffusion model</strong> has the reverse process <span class="math display">
+\begin{aligned}
+p_\theta(x_{0:T}\mid y) &amp;= p(x_T)\prod_{t=1}^Tp_\theta(x_{t-1}\mid x_t, y),\\
+p_\theta(x_{t-1}\mid x_t, y) &amp;= \mathcal N\big(\mu_\theta(x_t, t, y),\ \Sigma_\theta(x_t, t, y)\big),
+\end{aligned}
+</span> with <span class="math inline">p(x_T) = \mathcal N(0, I)</span> as before.</p>
+</div>
+<p>The loss has the same shape as in <a href="#sec-w10-split" class="quarto-xref"><span>Splitting the bound into one KL per step</span></a>, with <span class="math inline">y</span> added to every reverse step:</p>
+<p><span class="math display">
+\begin{aligned}
+L = \mathbb E_q\Big[&amp;l_T + \sum_{t\ge2}\mathrm{KL}\big(q(x_{t-1}\mid x_t, x_0)\,\|\,p_\theta(x_{t-1}\mid x_t, y)\big)\\
+&amp;- \log p_\theta(x_0\mid x_1, y)\Big].
+\end{aligned}
+</span></p>
+<p>The targets <span class="math inline">q(x_{t-1}\mid x_t, x_0)</span> are unchanged, because the forward process ignores <span class="math inline">y</span>. All the derivations of <a href="#sec-w10-posterior" class="quarto-xref"><span>The reverse step given the clean image</span></a> and <a href="#sec-w10-eps" class="quarto-xref"><span>Predicting the noise</span></a> go through with <span class="math inline">\epsilon_\theta(x_t, t, y)</span> in place of <span class="math inline">\epsilon_\theta(x_t, t)</span>.</p>
+<p>How to feed <span class="math inline">y</span> into the U-Net is a design question the slides leave open: different kinds of condition (labels, images, captions) use different techniques.</p>
+<div class="clarification callout callout-style-default callout-tip callout-titled" title="Recap: Conditional generation">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-24-contents" aria-controls="callout-24" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Recap: Conditional generation
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-24" class="callout-24-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>What the symbols stand for:</p>
+<ul>
+<li><span class="math inline">y</span>: the condition, such as a class label or a caption, given with each training image.</li>
+<li><span class="math inline">p_\theta(x_{t-1}\mid x_t, y)</span>: a reverse step that can see the condition.</li>
+<li><span class="math inline">\mu_\theta(x_t, t, y)</span>, <span class="math inline">\Sigma_\theta(x_t, t, y)</span>: the network’s mean and covariance, now with <span class="math inline">y</span> as an extra input.</li>
+</ul>
+<p>Taking the equations apart:</p>
+<ul>
+<li><span class="math inline">p(x_T)</span>: generation still starts from plain noise, which carries no information about <span class="math inline">y</span>.</li>
+<li><span class="math inline">\prod_t p_\theta(x_{t-1}\mid x_t, y)</span>: every reverse step sees <span class="math inline">y</span>, so the condition can steer every step.</li>
+<li><span class="math inline">q(x_{t-1}\mid x_t, x_0)</span> in the loss: unchanged, because the forward process never looks at <span class="math inline">y</span>.</li>
+</ul>
+<p>A teaching example, how a condition sharpens the reverse step. Reuse the two-image data set of <a href="#sec-w10-reverse" class="quarto-xref"><span>The reverse process</span></a>: pixels <span class="math inline">+1</span> and <span class="math inline">-1</span>, one forward step with <span class="math inline">\beta_1 = 0.36</span>, observed <span class="math inline">x_1 = 0.4</span>. Now label the images <span class="math inline">y</span> = “bright” for <span class="math inline">+1</span> and <span class="math inline">y</span> = “dark” for <span class="math inline">-1</span>.</p>
+<ul>
+<li>Without the label: <span class="math inline">q(x_0 = +1\mid x_1 = 0.4)\approx0.86</span>, so the reverse step is uncertain.</li>
+<li>With <span class="math inline">y</span> = “bright”: only the image <span class="math inline">+1</span> has this label, so <span class="math inline">q(x_0 = +1\mid x_1 = 0.4, y) = 1</span>.</li>
+<li>With <span class="math inline">y</span> = “dark”: the same <span class="math inline">x_1 = 0.4</span> must have come from <span class="math inline">-1</span>, even though that image was much less likely without the label.</li>
+<li>Check: the forward step <span class="math inline">q(x_1\mid x_0)</span> was the same in all three cases; only the reverse step changed. That is why conditioning lives in the reverse process.</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="section-takeaways callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways.</strong></p>
+<ul>
+<li>To make a diffusion model follow a label or caption, we give that condition to the denoiser at every step. The noising process does not change, and neither does the shape of the loss.</li>
+<li>The condition matters only in the reverse direction, because knowing what the image is supposed to show changes our guess of where a noisy image came from.</li>
+</ul>
+</div>
+</div>
+</section>
+<section id="sec-w10-guidance" class="level2">
+<h2 class="anchored" data-anchor-id="sec-w10-guidance">Classifier guidance and classifier-free guidance</h2>
+<p>A conditional model may still produce images that follow the condition only loosely. Can we push harder toward <span class="math inline">y</span>?</p>
+<section id="classifier-guidance" class="level3">
+<h3 class="anchored" data-anchor-id="classifier-guidance">Classifier guidance</h3>
+<p>The idea is to train a separate <strong><a href="https://en.wikipedia.org/wiki/Statistical_classification">classifier</a></strong> <span class="math inline">p_\phi(y\mid x_t)</span>, which predicts the label from a noisy image, and use its <strong><a href="https://en.wikipedia.org/wiki/Gradient">gradient</a></strong> with respect to the image. The gradient <span class="math inline">\nabla_{x_t}\log p_\phi(y\mid x_t)</span> is the direction in pixel space that makes the classifier more confident that <span class="math inline">x_t</span> shows <span class="math inline">y</span>. The slides say we “incorporate its log-gradient into the score with a scale <span class="math inline">s</span>”.</p>
+<div class="definition-block">
+<p><strong>Definition.</strong> The <strong>score</strong> of a distribution <span class="math inline">p(x)</span>, in the diffusion literature, is the gradient of its log-density with respect to the data, <span class="math inline">\nabla_x\log p(x)</span>: the direction in which the density increases fastest. (This differs from the score of classical statistics, which is a gradient with respect to the parameters.)</p>
+</div>
+<p>The noise prediction is closely tied to a score. From <a href="#sec-w10-marginal" class="quarto-xref"><span>Jumping to any step</span></a>, <span class="math inline">q(x_t\mid x_0) = \mathcal N(\sqrt{\bar\alpha_t}\,x_0, (1-\bar\alpha_t)I)</span>, whose score is <span class="math display">\nabla_{x_t}\log q(x_t\mid x_0) = -\frac{x_t - \sqrt{\bar\alpha_t}\,x_0}{1-\bar\alpha_t} = -\frac{\epsilon}{\sqrt{1-\bar\alpha_t}}.</span> So “which noise was added” and “which direction leads back toward the data” are the same information, up to a factor. Adding a classifier’s log-gradient to a step therefore tilts the denoising direction toward images of class <span class="math inline">y</span>.</p>
+<p>The algorithm on the slide is from Dhariwal and Nichol (2021), the paper on classifier-guided diffusion; the slide’s citation points to the same authors’ other 2021 paper on improved DDPMs, which is the one listed in its references.</p>
+<div class="algorithm">
+<p><strong>Classifier-guided sampling</strong> (given a diffusion model <span class="math inline">\mu_\theta(x_t), \Sigma_\theta(x_t)</span>, a classifier <span class="math inline">p_\phi(y\mid x_t)</span>, and a gradient scale <span class="math inline">s</span>)</p>
+<p>Input: a class label <span class="math inline">y</span> and a scale <span class="math inline">s</span>.</p>
+<ol type="1">
+<li>Draw <span class="math inline">x_T\sim\mathcal N(0, I)</span>.</li>
+<li>For <span class="math inline">t = T,\dots,1</span>:
+<ol type="a">
+<li>Compute <span class="math inline">\mu, \Sigma \leftarrow \mu_\theta(x_t), \Sigma_\theta(x_t)</span>.</li>
+<li>Draw <span class="math inline">x_{t-1}\sim\mathcal N\big(\mu + s\,\Sigma\,\nabla_{x_t}\log p_\phi(y\mid x_t),\ \Sigma\big)</span>.</li>
+</ol></li>
+<li>Return <span class="math inline">x_0</span>.</li>
+</ol>
+</div>
+<p>The only change from ordinary sampling is the shift of the mean by <span class="math inline">s\,\Sigma\,\nabla_{x_t}\log p_\phi(y\mid x_t)</span>. The covariance <span class="math inline">\Sigma</span> scales the shift to the step’s own noise level, and <span class="math inline">s</span> sets how hard to push.</p>
+</section>
+<section id="classifier-free-guidance" class="level3">
+<h3 class="anchored" data-anchor-id="classifier-free-guidance">Classifier-free guidance</h3>
+<p>Training a separate classifier that works on noisy images is extra work. The alternative on the slides is to <strong>train a conditional and an unconditional diffusion model</strong> at the same time, and get an <em>implicit</em> classifier from them through Bayes’ theorem:</p>
+<p><span class="math display">p(y\mid x_t) = \frac{p(x_t\mid y)\,p(y)}{p(x_t)}\ \propto_y\ \frac{p(x_t\mid y)}{p(x_t)}.</span></p>
+<p>The symbol <span class="math inline">\propto_y</span> means “proportional, as a function of <span class="math inline">x_t</span>, for fixed <span class="math inline">y</span>”: the factor <span class="math inline">p(y)</span> does not depend on <span class="math inline">x_t</span>, so it disappears when we differentiate with respect to <span class="math inline">x_t</span>. Taking logs and gradients,</p>
+<div class="boxed-eq">
+<p><span class="math display">\nabla_{x_t}\log p(y\mid x_t) = \nabla_{x_t}\log p(x_t\mid y) - \nabla_{x_t}\log p(x_t).</span></p>
+</div>
+<p>The classifier’s gradient is the conditional model’s score minus the unconditional model’s score. Both are things diffusion models estimate, through their noise predictions. So the guidance direction comes from the two diffusion models, with no classifier trained at all.</p>
+</section>
+<section id="quality-against-diversity" class="level3">
+<h3 class="anchored" data-anchor-id="quality-against-diversity">Quality against diversity</h3>
+<p>The slides show dog images from one class sampled with <span class="math inline">s = 0</span> (no guidance), <span class="math inline">s = 1</span> and <span class="math inline">s = 3</span>. With <span class="math inline">s = 0</span> the samples vary a lot in pose, background and how clearly they show the class. As <span class="math inline">s</span> grows, each image shows the class more clearly, and the samples look more and more alike. Guidance trades <strong>diversity</strong> for <strong>sample quality</strong>: a larger <span class="math inline">s</span> concentrates the samples on images the classifier is most confident about.</p>
+<div class="clarification callout callout-style-default callout-tip callout-titled" title="Recap: Classifier guidance and classifier-free guidance">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-26-contents" aria-controls="callout-26" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Recap: Classifier guidance and classifier-free guidance
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-26" class="callout-26-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>What the symbols stand for:</p>
+<ul>
+<li><span class="math inline">p_\phi(y\mid x_t)</span>: a classifier, trained to predict the label from a noisy image.</li>
+<li><span class="math inline">\nabla_{x_t}\log p_\phi(y\mid x_t)</span>: the pixel-space direction that makes label <span class="math inline">y</span> more likely.</li>
+<li><span class="math inline">s</span>: the guidance scale, chosen by us; <span class="math inline">s = 0</span> means no guidance.</li>
+<li><span class="math inline">\mu</span>, <span class="math inline">\Sigma</span>: the unguided reverse step’s mean and covariance.</li>
+<li><span class="math inline">\nabla_{x_t}\log p(x_t\mid y)</span>, <span class="math inline">\nabla_{x_t}\log p(x_t)</span>: the scores of the conditional and unconditional models.</li>
+</ul>
+<p>Taking the equations apart:</p>
+<ul>
+<li><span class="math inline">\mu + s\,\Sigma\,\nabla\log p_\phi</span>: start from the ordinary denoising mean, then move it toward images of class <span class="math inline">y</span>.</li>
+<li><span class="math inline">-\epsilon/\sqrt{1-\bar\alpha_t}</span>: the score of a one-jump distribution is the negative noise, rescaled. Noise prediction and score are two views of the same thing.</li>
+<li><span class="math inline">p(y\mid x_t)\propto_y p(x_t\mid y)/p(x_t)</span>: Bayes’ theorem with the <span class="math inline">x_t</span>-free factor <span class="math inline">p(y)</span> dropped.</li>
+<li><span class="math inline">\nabla\log p(x_t\mid y) - \nabla\log p(x_t)</span>: the classifier direction, as a difference of two scores.</li>
+</ul>
+<p>A teaching example, one guided step and one implicit classifier, in one pixel.</p>
+<ul>
+<li>Guided step: suppose <span class="math inline">\mu = 0.5</span>, <span class="math inline">\Sigma = 0.25</span>, <span class="math inline">\nabla_{x_t}\log p_\phi(y\mid x_t) = 0.4</span>. With <span class="math inline">s = 2</span> the mean becomes <span class="math inline">0.5 + 2\cdot0.25\cdot0.4 = 0.7</span>; with <span class="math inline">s = 0</span> it stays <span class="math inline">0.5</span>.</li>
+<li>Score of a jump: in the two-step chain, <span class="math inline">q(x_2\mid x_0 = 1) = \mathcal N(0.6, 0.64)</span> and <span class="math inline">x_2 = 1.0</span>, so the score is <span class="math inline">-(1.0 - 0.6)/0.64 = -0.625</span>. From the noise: <span class="math inline">-0.5/\sqrt{0.64} = -0.625</span>. Same.</li>
+<li>Implicit classifier: if the conditional score is <span class="math inline">-1.0</span> and the unconditional score is <span class="math inline">-1.5</span>, the classifier gradient is <span class="math inline">-1.0 - (-1.5) = 0.5</span>. Positive: moving the pixel up makes <span class="math inline">y</span> more likely.</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="section-takeaways callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways.</strong></p>
+<ul>
+<li>Guidance nudges every denoising step toward images that clearly show the requested label. The scale <span class="math inline">s</span> sets how hard: a bigger push gives more faithful but less varied images.</li>
+<li>The push direction can come from a separate classifier, or for free from Bayes’ theorem as the difference between a conditional and an unconditional diffusion model.</li>
+</ul>
+</div>
+</div>
+</section>
+</section>
+<section id="sec-w10-tradeoffs" class="level2">
+<h2 class="anchored" data-anchor-id="sec-w10-tradeoffs">Applications and the generative trilemma</h2>
+<p>What else can the condition be, and how do diffusion models compare with the other generative models?</p>
+<p><strong>Conditioning on images.</strong> The condition does not have to be a caption. The slides show results from Palette (Saharia et al., 2022), where <span class="math inline">y</span> is itself an image and the model generates a related image:</p>
+<ul>
+<li><strong>Colorization</strong>: from a greyscale photo, generate a colour version.</li>
+<li><strong><a href="https://en.wikipedia.org/wiki/Inpainting">Inpainting</a></strong>: from a photo with a region blanked out, fill in the missing region.</li>
+<li><strong>Uncropping</strong>: from part of a photo, extend it beyond its edges.</li>
+<li><strong>JPEG restoration</strong>: from a heavily compressed photo, generate a clean one.</li>
+</ul>
+<p>In each case the training pairs <span class="math inline">(x_0, y)</span> are easy to make: take a photo <span class="math inline">x_0</span> and damage it to get <span class="math inline">y</span>.</p>
+<p><strong>The generative learning trilemma.</strong> The slides close with a diagram from Xiao et al.&nbsp;(2021) of three properties we would like a generative model to have, and which families achieve which pair:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Family</th>
+<th>Fast sampling</th>
+<th>High-quality samples</th>
+<th>Mode coverage / diversity</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Generative adversarial networks</td>
+<td>yes</td>
+<td>yes</td>
+<td>weak</td>
+</tr>
+<tr class="even">
+<td>Denoising diffusion models</td>
+<td>weak</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr class="odd">
+<td>Variational autoencoders, normalizing flows</td>
+<td>yes</td>
+<td>weak</td>
+<td>yes</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Mode coverage</strong> means the samples cover all the kinds of data in the training set, rather than a few favourite ones. Diffusion models score well on quality and coverage, and their weak point is speed: sampling needs <span class="math inline">T</span> network calls in sequence (<a href="#sec-w10-sample" class="quarto-xref"><span>Generating samples</span></a>). The slides add that work on accelerating diffusion models over the past few years has substantially eased this trilemma.</p>
+<div class="clarification callout callout-style-default callout-tip callout-titled" title="Recap: Applications and the generative trilemma">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-28-contents" aria-controls="callout-28" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Recap: Applications and the generative trilemma
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-28" class="callout-28-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Key terms:</p>
+<ul>
+<li><strong>Image-to-image conditioning</strong>: the condition <span class="math inline">y</span> is an image, as in colorization, inpainting, uncropping and JPEG restoration.</li>
+<li><strong>Sample quality</strong>: how realistic each generated image is.</li>
+<li><strong>Mode coverage (diversity)</strong>: whether the samples cover every kind of image in the data.</li>
+<li><strong>Fast sampling</strong>: few network calls per generated image.</li>
+</ul>
+<p>Taking the trilemma apart:</p>
+<ul>
+<li>GANs: one network call per image, realistic images, but may produce only some kinds of data.</li>
+<li>Diffusion models: realistic and varied, but many network calls per image.</li>
+<li>VAEs and flows: fast and varied, but less realistic samples.</li>
+</ul>
+<p>A teaching example, counting the cost of one image with the settings of <a href="#sec-w10-design" class="quarto-xref"><span>Design choices</span></a>.</p>
+<ul>
+<li>A VAE decoder (Week 7) makes an image in 1 network call.</li>
+<li>The diffusion sampler makes one in <span class="math inline">T = 1000</span> calls of <span class="math inline">\epsilon_\theta</span>, which must run in order, because each step needs the previous step’s output.</li>
+<li>With classifier-free guidance, each step evaluates both a conditional and an unconditional model, so the count becomes <span class="math inline">2\cdot1000 = 2000</span> evaluations.</li>
+<li>Check: this sequential cost is the “fast sampling” corner that diffusion models give up in the trilemma.</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="section-takeaways callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways.</strong></p>
+<ul>
+<li>The condition can be anything we can pair with images, including another image, which makes tasks like inpainting and colorization conditional generation problems.</li>
+<li>No generative family is fast, realistic and diverse all at once. Diffusion models buy quality and diversity with slow, step-by-step sampling.</li>
+</ul>
+</div>
+</div>
+</section>
+<section id="sec-summary10" class="level2">
+<h2 class="anchored" data-anchor-id="sec-summary10">Summary</h2>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways from Week 10:</strong></p>
+<ul>
+<li><strong>Two processes.</strong> The forward process <span class="math inline">q(x_t\mid x_{t-1}) = \mathcal N(\sqrt{1-\beta_t}\,x_{t-1}, \beta_tI)</span> is a fixed Markov chain that turns an image into noise. The reverse process <span class="math inline">p_\theta(x_{t-1}\mid x_t) = \mathcal N(\mu_\theta(x_t, t), \sigma_t^2I)</span> is learned and turns noise into an image.</li>
+<li><strong>One-jump formula.</strong> <span class="math inline">x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon</span>, because independent Gaussian noises add in variance. With <span class="math inline">\bar\alpha_T\approx0</span>, <span class="math inline">x_T</span> is standard Gaussian noise.</li>
+<li><strong>Training is variational.</strong> The negative ELBO <span class="math inline">L</span>, with <span class="math inline">x_{1:T}</span> as latents and the fixed forward process as the encoder, splits into one KL per step. Conditioning on <span class="math inline">x_0</span> makes each target <span class="math inline">q(x_{t-1}\mid x_t, x_0)</span> a Gaussian found by completing the square, and each KL a squared distance between means.</li>
+<li><strong>Predict the noise.</strong> Writing <span class="math inline">\tilde\mu = \frac{1}{\sqrt{\alpha_t}}(x_t - \frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon)</span> turns training into regression of <span class="math inline">\epsilon_\theta(x_t, t)</span> onto <span class="math inline">\epsilon</span>. Ho et al.&nbsp;drop the step weights and minimize <span class="math inline">\lVert\epsilon_\theta - \epsilon\rVert^2</span>.</li>
+<li><strong>Sampling</strong> runs the learned chain from <span class="math inline">\mathcal N(0, I)</span> for <span class="math inline">T = 1000</span> steps, which makes it slow. A diffusion model is like a VAE with a fixed encoder, a full-size latent, and many decoding steps.</li>
+<li><strong>Conditioning and guidance.</strong> Feeding <span class="math inline">y</span> to the denoiser gives conditional generation. Classifier guidance shifts each step’s mean by <span class="math inline">s\Sigma\nabla\log p_\phi(y\mid x_t)</span>; classifier-free guidance gets the same gradient as a difference of conditional and unconditional scores. Larger <span class="math inline">s</span> trades diversity for quality.</li>
+</ul>
+</div>
+</div>
+<p><strong>Next week:</strong> not yet in these notes.</p>
+</section>
+<section id="quick-self-check" class="level2">
+<h2 class="anchored" data-anchor-id="quick-self-check">Quick self-check</h2>
+<p>If you can explain, using only “shrink,” “add noise,” and “variances add,” why any <span class="math inline">x_t</span> can be made from <span class="math inline">x_0</span> in one draw; using only “clean image,” “Gaussian,” and “squared distance,” why each training term is easy to compute; and using only “noise,” “regression,” and “one step at a time,” how a diffusion model is trained and how it generates, you have understood the core of Week 10.</p>
+</section>
+<section id="sec-overview10" class="level2">
+<h2 class="anchored" data-anchor-id="sec-overview10">High-level overview</h2>
+<p>This section retells each part of the week in plain language and without formulas, using the lecture’s own examples. Read it before the chapter for orientation, or after it as a review.</p>
+<p><strong>The idea (<a href="#sec-w10-gen" class="quarto-xref"><span>Generative modelling and diffusion</span></a>).</strong> Turning a picture into static is easy: keep adding a little noise. A diffusion model learns to run that film backwards, so that starting from static it can produce a new picture.</p>
+<p><strong>The forward process (<a href="#sec-w10-forward" class="quarto-xref"><span>The forward process</span></a>, <a href="#sec-w10-marginal" class="quarto-xref"><span>Jumping to any step</span></a>).</strong> Each noising step fades the picture slightly and sprinkles in a little random noise. Because all the noise is bell-shaped, a thousand small sprinkles add up to one big sprinkle, so we can jump to any point of the film in one move. At the end, nothing of the picture remains.</p>
+<p><strong>The reverse process (<a href="#sec-w10-reverse" class="quarto-xref"><span>The reverse process</span></a>).</strong> Going backwards exactly would require knowing what all possible pictures look like, which is the thing we are trying to learn. Because each forward step is tiny, each backward step is close to a bell curve, so we let a network predict the centre of that bell curve.</p>
+<p><strong>Training (<a href="#sec-w10-bound" class="quarto-xref"><span>The variational bound</span></a> to <a href="#sec-w10-eps" class="quarto-xref"><span>Predicting the noise</span></a>).</strong> The training objective is the same lower bound as for the VAE, with the noisy pictures as the hidden variables. It breaks into one comparison per step, and each comparison is easy because, if we know the original picture, the previous step is a bell curve we can write down. In the end, training reduces to a quiz: here is a picture with a known amount of noise added; what was the noise?</p>
+<p><strong>Sampling and practice (<a href="#sec-w10-sample" class="quarto-xref"><span>Generating samples</span></a>, <a href="#sec-w10-design" class="quarto-xref"><span>Design choices</span></a>).</strong> To make a new picture, start from static and run the network a thousand times, each time removing a bit of predicted noise and adding a bit of fresh noise. One network handles every step, told which step it is on.</p>
+<p><strong>Compared with the VAE (<a href="#sec-w10-vae" class="quarto-xref"><span>Comparison with VAEs</span></a>).</strong> A diffusion model is a VAE whose encoder is just “add noise”, whose hidden code is as big as the picture, and whose decoder works in many small steps.</p>
+<p><strong>Steering (<a href="#sec-w10-cond" class="quarto-xref"><span>Conditional generation</span></a>, <a href="#sec-w10-guidance" class="quarto-xref"><span>Classifier guidance and classifier-free guidance</span></a>).</strong> To make pictures of a requested kind, give the label or caption to the denoiser at every step. To follow the request more strictly, nudge each step toward pictures that a classifier, or the difference between a labelled and an unlabelled model, says fit the request. Nudging harder gives more faithful but more alike pictures.</p>
+<p><strong>Trade-offs (<a href="#sec-w10-tradeoffs" class="quarto-xref"><span>Applications and the generative trilemma</span></a>).</strong> The condition can be another picture, which turns tasks like filling in a missing region into generation. Diffusion models make realistic and varied pictures, and pay for it with slow, step-by-step generation.</p>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+            // target, if specified
+            link.setAttribute("target", "_blank");
+            if (link.getAttribute("rel") === null) {
+              link.setAttribute("rel", "noopener");
+            }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="../lectures/week09-practice.html" class="pagination-link" aria-label="Week 9 practice: Bayesian Linear Regression and Gaussian Processes">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-title">Week 9 practice: Bayesian Linear Regression and Gaussian Processes</span></span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="../glossary.html" class="pagination-link" aria-label="Glossary">
+        <span class="nav-page-text"><span class="chapter-title">Glossary</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+
+
+
+
+<script src="../site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>
