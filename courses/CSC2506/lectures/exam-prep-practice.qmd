@@ -1,0 +1,891 @@
+---
+title: "Exam prep practice: a statistics refresher"
+---
+
+```{=html}
+<style>#title-block-header { display: none; }</style>
+<div class="lecture-header">
+  <h1>Exam prep practice: a statistics refresher</h1>
+</div>
+```
+
+**Overview.** Many questions on the [exam-prep page](exam-prep.qmd) and the practice final are short once we know a handful of statistics tools, and stuck without them. This chapter has two parts. Part A teaches those tools: joint, marginal and conditional distributions, expectation, variance, covariance, conditioning on a hidden variable, and the Gaussian rules that turn all of these into a few lines of algebra. Part B is eight practice problems that drill them. Every number is invented and works out by hand, since the exam allows no calculator. None of the problems repeats a practice-final setup. Try each stem before opening the worked solution.
+
+**Where each tool shows up.** If a question stalls, the left column says which section to read first.
+
+| Read | Before attempting |
+|:--|:--|
+| [R1](#sec-xp-r1): joint, marginal, conditional | HMM filtering ([sld06-q1](exam-prep.qmd#sld06-q1)), Markov chains ([midterm](exam-prep.qmd#midterm-markov)), ancestral sampling ([sld04-q3](exam-prep.qmd#sld04-q3)) |
+| [R2](#sec-xp-r2): expectation | expected loss ([sld02-q1](exam-prep.qmd#sld02-q1)), KL as an expectation ([sld01-q5](exam-prep.qmd#sld01-q5), [sld06-q4](exam-prep.qmd#sld06-q4)), practice final Q1 and Q3 |
+| [R3](#sec-xp-r3): variance | Monte Carlo error ([sld04-q3](exam-prep.qmd#sld04-q3)), practice final Q4 |
+| [R4](#sec-xp-r4): covariance and covariance matrices | Gaussian graphical models ([sld03-q3](exam-prep.qmd#sld03-q3)), PPCA ([sld10-q2](exam-prep.qmd#sld10-q2)), GP kernels ([sld11-q4](exam-prep.qmd#sld11-q4)), practice final Q5 and Q7 |
+| [R5](#sec-xp-r5): conditioning on a hidden variable | mixtures ([sld10-q4](exam-prep.qmd#sld10-q4)), predictive distributions ([sld11-q2](exam-prep.qmd#sld11-q2)), the forward process ([sld12-q1](exam-prep.qmd#sld12-q1)), practice final Q5 |
+| [R6](#sec-xp-r6): the Gaussian toolkit | PPCA posterior ([sld10-q3](exam-prep.qmd#sld10-q3)), Bayesian regression ([sld11-q1](exam-prep.qmd#sld11-q1)), reverse-step posterior ([sld12-q2](exam-prep.qmd#sld12-q2)), practice final Q6 and Q7 |
+
+## Part A: the refresher {#sec-xp-partA}
+
+Six short sections, R1 to R6. Each opens with the question it unlocks, gives the definition and one worked example, and closes with a collapsed recap and a visible takeaways box.
+
+## R1. Joint, marginal and conditional distributions {#sec-xp-r1}
+
+Almost every question about a graphical model, an HMM, or a Markov chain asks one of three things: how likely two things are together, how likely one of them is on its own, or how likely one is once we know the other. Those three questions have three names.
+
+::: {.definition-block}
+**Definition.** For two random variables $X$ and $Y$:
+
+- The **[joint distribution](https://en.wikipedia.org/wiki/Joint_probability_distribution)** $p(x, y)$ gives the probability that $X = x$ **and** $Y = y$ together.
+- The **[marginal distribution](https://en.wikipedia.org/wiki/Marginal_distribution)** $p(x)$ gives the probability that $X = x$, whatever $Y$ is.
+- The **[conditional distribution](https://en.wikipedia.org/wiki/Conditional_probability_distribution)** $p(y \mid x)$ gives the probability that $Y = y$ once we know $X = x$.
+:::
+
+The three are tied together by two rules. The **sum rule** gets a marginal from the joint by adding up over the variable we do not care about. The **product rule** says the joint is a marginal times a conditional:
+
+$$
+p(x) = \sum_y p(x, y), \qquad p(x, y) = p(x)\,p(y \mid x).
+$$
+
+Rearranging the product rule gives the recipe for a conditional: **take the slice of the joint where $X = x$, then divide by that slice's total so it sums to 1.**
+
+$$
+p(y \mid x) = \frac{p(x, y)}{p(x)} = \frac{p(x, y)}{\sum_{y'} p(x, y')}.
+$$
+
+$X$ and $Y$ are **[independent](https://en.wikipedia.org/wiki/Independence_(probability_theory))** when $p(x, y) = p(x)\,p(y)$ for every pair of values. Equivalently, $p(y \mid x) = p(y)$: learning $X$ does not change our beliefs about $Y$. To show two variables are **not** independent, one cell where the joint differs from the product of marginals is enough.
+
+**Worked example: the diagnostic test.** Let $D = 1$ mean a patient has the disease and $T = 1$ mean the test comes back positive. Suppose the joint distribution is
+
+| | $T = 0$ | $T = 1$ |
+|:--|--:|--:|
+| $D = 0$ | $0.72$ | $0.18$ |
+| $D = 1$ | $0.01$ | $0.09$ |
+
+- **Marginals.** Sum each row and each column: $p(D = 1) = 0.01 + 0.09 = 0.10$ and $p(T = 1) = 0.18 + 0.09 = 0.27$.
+- **Conditional.** The slice $T = 1$ is the right-hand column, $(0.18, 0.09)$, with total $0.27$. Renormalizing gives $p(D = 1 \mid T = 1) = 0.09 / 0.27 = 1/3$. A positive test raises the chance of disease from $0.10$ to $1/3$.
+- **Independence check.** $p(D = 1)\,p(T = 1) = 0.10 \times 0.27 = 0.027$, but the joint cell is $0.09$. They differ, so $D$ and $T$ are dependent, which is the whole point of a test.
+
+For continuous variables nothing changes except that sums over values become integrals: $p(x) = \int p(x, y)\,dy$ and $p(y \mid x) = p(x, y) / p(x)$. The same rules apply to more than two variables; an HMM's factorization is the product rule applied over and over ([Week 6](week06.qmd)).
+
+::: {.callout-tip collapse="true" .clarification title="Recap: Joint, marginal and conditional distributions"}
+What the symbols stand for:
+
+- $p(x, y)$: the joint, one number per pair of values; all of them sum to 1.
+- $p(x)$: the marginal of $X$, one number per value of $x$.
+- $p(y \mid x)$: the conditional; for each fixed $x$, a full distribution over $y$ that sums to 1.
+
+Taking the equations apart:
+
+- $\sum_y p(x, y)$: walk along the row for $x$ and add up. The variable we sum over disappears.
+- $p(x, y) / p(x)$: keep only the row for $x$, then rescale it so it sums to 1. The denominator is just the row total.
+- $p(x, y) = p(x)\,p(y)$: the independence test, checked cell by cell.
+
+A teaching example, conditioning a hidden state on an observation. A hidden state $Z \in \{1, 2\}$ and an observation $X \in \{0, 1\}$ have joint $p(1, 0) = \tfrac16$, $p(1, 1) = \tfrac13$, $p(2, 0) = \tfrac13$, $p(2, 1) = \tfrac16$.
+
+- The four entries sum to $\tfrac16 + \tfrac13 + \tfrac13 + \tfrac16 = 1$.
+- The marginal of the observation: $p(X = 1) = \tfrac13 + \tfrac16 = \tfrac12$.
+- The slice $X = 1$ is $(\tfrac13, \tfrac16)$. Dividing by $\tfrac12$ gives $p(Z = 1 \mid X = 1) = \tfrac23$ and $p(Z = 2 \mid X = 1) = \tfrac13$.
+- Check: the conditional sums to $\tfrac23 + \tfrac13 = 1$, as every conditional must.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- Conditioning is "keep the slice, then renormalize". The denominator is never a new quantity to look up; it is the total of the slice we kept.
+- A marginal throws a variable away by summing over it. This is the step behind variable elimination, filtering, and the evidence $p(x)$ in the ELBO.
+:::
+
+## R2. Expectation {#sec-xp-r2}
+
+Decision theory asks for an expected loss, Monte Carlo estimates an expectation, and the ELBO and KL divergence are both expectations. So the first computational skill to have cold is the average of a function under a distribution.
+
+::: {.definition-block}
+**Definition.** The **[expected value](https://en.wikipedia.org/wiki/Expected_value)** of a function $f(X)$ under the distribution $p$ is the probability-weighted average of its values:
+
+$$
+\mathbb{E}_p[f(X)] = \sum_x f(x)\,p(x) \quad \text{(discrete)}, \qquad \mathbb{E}_p[f(X)] = \int f(x)\,p(x)\,dx \quad \text{(continuous)}.
+$$
+:::
+
+We never need the distribution of $f(X)$ itself: weight each value $f(x)$ by the probability of the $x$ that produced it. That shortcut has a name, the **[law of the unconscious statistician](https://en.wikipedia.org/wiki/Law_of_the_unconscious_statistician)**.
+
+Three rules do most of the work.
+
+- **Linearity.** $\mathbb{E}[aX + b] = a\,\mathbb{E}[X] + b$ and $\mathbb{E}[X + Y] = \mathbb{E}[X] + \mathbb{E}[Y]$. This holds **whether or not** $X$ and $Y$ are independent.
+- **Indicators.** The **[indicator](https://en.wikipedia.org/wiki/Indicator_function)** $\mathbb{1}[X \in A]$ is 1 when the event happens and 0 otherwise, so $\mathbb{E}\big[\mathbb{1}[X \in A]\big] = p(X \in A)$. Every probability is an expectation, which is why Monte Carlo can estimate probabilities.
+- **Products need independence.** $\mathbb{E}[XY] = \mathbb{E}[X]\,\mathbb{E}[Y]$ holds when $X$ and $Y$ are independent, and generally fails otherwise.
+
+**Worked example.** Let $X$ take the values $-1, 0, 2$ with probabilities $\tfrac14, \tfrac12, \tfrac14$.
+
+- $\mathbb{E}[X] = (-1)\tfrac14 + 0 \cdot \tfrac12 + 2 \cdot \tfrac14 = \tfrac14$.
+- $\mathbb{E}[X^2] = 1 \cdot \tfrac14 + 0 \cdot \tfrac12 + 4 \cdot \tfrac14 = \tfrac54$. Note this is **not** $(\mathbb{E}[X])^2 = \tfrac{1}{16}$.
+- $\mathbb{E}[3X + 1] = 3 \cdot \tfrac14 + 1 = \tfrac74$, by linearity, with no new sum needed.
+- $\mathbb{E}\big[\mathbb{1}[X > 0]\big] = p(X = 2) = \tfrac14$.
+
+**KL as an expectation.** The [Kullback–Leibler divergence](https://en.wikipedia.org/wiki/Kullback%E2%80%93Leibler_divergence) from [Week 6](week06.qmd#sec-kl) is an expectation under its first argument, and linearity splits it in two:
+
+$$
+\mathrm{KL}(p \,\|\, r) = \mathbb{E}_p\!\left[\log \frac{p(X)}{r(X)}\right] = \mathbb{E}_p[\log p(X)] - \mathbb{E}_p[\log r(X)].
+$$
+
+When $r$ depends on a parameter and $p$ does not, the first term is a constant, so minimizing the KL is the same as maximizing $\mathbb{E}_p[\log r(X)]$. That split is the first line of every "MLE is KL minimization" argument.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: Expectation"}
+What the symbols stand for:
+
+- $\mathbb{E}_p[\cdot]$: "average under $p$"; the subscript names the distribution the average uses.
+- $f(X)$: any function of the random variable; the expectation is a single fixed number, not random.
+- $\mathbb{1}[X \in A]$: a function that is 1 on the event $A$ and 0 elsewhere.
+
+Taking the equations apart:
+
+- $\sum_x f(x)\,p(x)$: list the values, multiply each by its probability, add up.
+- $\mathbb{E}[aX + b] = a\,\mathbb{E}[X] + b$: scaling and shifting pass straight through the average.
+- $\mathbb{E}_p[\log p] - \mathbb{E}_p[\log r]$: KL split into a term about $p$ alone and a term that involves $r$.
+
+A teaching example, a Bernoulli score. Let $X \sim \text{Bernoulli}(\theta)$ with $\theta = \tfrac35$, and score $2X - 1$ (so $+1$ when $X = 1$ and $-1$ when $X = 0$).
+
+- $\mathbb{E}[X] = 1 \cdot \tfrac35 + 0 \cdot \tfrac25 = \tfrac35$.
+- By linearity, $\mathbb{E}[2X - 1] = 2 \cdot \tfrac35 - 1 = \tfrac15$.
+- Check directly: $(+1)\tfrac35 + (-1)\tfrac25 = \tfrac15$. The two routes agree.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- An expectation is a weighted average; for a discrete variable it is one short sum. Most "compute the expected score" or "expected loss" parts are exactly that sum.
+- Linearity never needs independence, but $\mathbb{E}[XY] = \mathbb{E}[X]\,\mathbb{E}[Y]$ does. Mixing these up is the most common slip.
+:::
+
+## R3. Variance {#sec-xp-r3}
+
+An expectation says where a random quantity sits on average; it says nothing about how far a single draw can land from that average. That matters most for Monte Carlo: the estimate is random, and we need to know how wrong it can be and how many samples fix it.
+
+::: {.definition-block}
+**Definition.** The **[variance](https://en.wikipedia.org/wiki/Variance)** of $X$ is the expected squared distance from its mean, and the **standard deviation** is its square root:
+
+$$
+\mathrm{Var}(X) = \mathbb{E}\big[(X - \mathbb{E}[X])^2\big] = \mathbb{E}[X^2] - (\mathbb{E}[X])^2, \qquad \mathrm{sd}(X) = \sqrt{\mathrm{Var}(X)}.
+$$
+:::
+
+The second form, "mean of the square minus square of the mean", is the one to compute with by hand. The rules:
+
+- **Shifting and scaling.** $\mathrm{Var}(aX + b) = a^2\,\mathrm{Var}(X)$. Adding a constant moves the distribution without spreading it; scaling by $a$ scales distances by $a$ and squared distances by $a^2$.
+- **Independent sums.** If $X$ and $Y$ are independent, $\mathrm{Var}(X + Y) = \mathrm{Var}(X) + \mathrm{Var}(Y)$. Without independence there is an extra covariance term ([R4](#sec-xp-r4)).
+- **Averages of independent draws.** If $X_1, \dots, X_S$ are independent with common variance $v$, then
+
+$$
+\mathrm{Var}\Big(\frac{1}{S}\sum_{s=1}^{S} X_s\Big) = \frac{1}{S^2}\sum_{s=1}^{S}\mathrm{Var}(X_s) = \frac{v}{S}.
+$$
+
+The $\tfrac{1}{S^2}$ comes from scaling by $\tfrac1S$; the sum of $S$ equal variances gives $Sv$. This is the error formula for [simple Monte Carlo](week04.qmd#sec-simplemc): the variance falls like $1/S$, so the standard deviation falls like $1/\sqrt{S}$.
+
+**Worked example.** Continue with $X$ on $\{-1, 0, 2\}$ with probabilities $\tfrac14, \tfrac12, \tfrac14$ from R2.
+
+- $\mathrm{Var}(X) = \mathbb{E}[X^2] - (\mathbb{E}[X])^2 = \tfrac54 - \tfrac{1}{16} = \tfrac{19}{16}$.
+- $\mathrm{Var}(3X + 1) = 9 \cdot \tfrac{19}{16} = \tfrac{171}{16}$. The $+1$ contributes nothing.
+- The average of $S = 19$ independent copies has variance $\tfrac{19/16}{19} = \tfrac{1}{16}$, so standard deviation $\tfrac14$.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: Variance"}
+What the symbols stand for:
+
+- $\mathrm{Var}(X)$: a fixed number measuring spread, in squared units of $X$.
+- $v$: the variance of one draw; $S$: the number of independent draws we average.
+
+Taking the equations apart:
+
+- $\mathbb{E}[X^2]$: the average of the squared values, computed with the R2 sum.
+- $(\mathbb{E}[X])^2$: square the mean; subtracting it removes the part of $\mathbb{E}[X^2]$ that comes from where $X$ sits rather than how it spreads.
+- $\tfrac{1}{S^2} \cdot Sv = \tfrac{v}{S}$: the scaling rule and the independent-sum rule, applied in that order.
+
+A teaching example, a Bernoulli average. Let $X \sim \text{Bernoulli}(\tfrac35)$.
+
+- $\mathbb{E}[X^2] = \mathbb{E}[X] = \tfrac35$, since $X^2 = X$ when $X \in \{0, 1\}$.
+- $\mathrm{Var}(X) = \tfrac35 - \tfrac{9}{25} = \tfrac{6}{25}$, which matches the Bernoulli formula $\theta(1 - \theta) = \tfrac35 \cdot \tfrac25$.
+- The average of 6 independent copies has variance $\tfrac{6/25}{6} = \tfrac{1}{25}$, so standard deviation $\tfrac15$.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- Compute variance as "mean of the square minus square of the mean"; it is the fastest route by hand.
+- Constants inside a variance come out squared. Averaging $S$ independent draws divides the variance by $S$, so halving the error costs four times the samples.
+:::
+
+## R4. Covariance and covariance matrices {#sec-xp-r4}
+
+Variance describes one variable. Most of the later course is about **several** variables that move together: the two coordinates of a PPCA observation, the function values of a Gaussian process at two inputs, the pixels of a noised image. We need a number for "how much do these two move together", and a matrix that collects those numbers for a whole vector.
+
+::: {.definition-block}
+**Definition.** The **[covariance](https://en.wikipedia.org/wiki/Covariance)** of $X$ and $Y$ is the expected product of their deviations from their means:
+
+$$
+\mathrm{Cov}(X, Y) = \mathbb{E}\big[(X - \mathbb{E}[X])(Y - \mathbb{E}[Y])\big] = \mathbb{E}[XY] - \mathbb{E}[X]\,\mathbb{E}[Y].
+$$
+
+The **[correlation](https://en.wikipedia.org/wiki/Pearson_correlation_coefficient)** rescales it to lie between $-1$ and $1$: $\rho = \mathrm{Cov}(X, Y) / \big(\mathrm{sd}(X)\,\mathrm{sd}(Y)\big)$.
+:::
+
+Positive covariance means that when $X$ is above its mean, $Y$ tends to be above its mean too; negative means they tend to sit on opposite sides. The rules:
+
+- **Variance is a special case.** $\mathrm{Cov}(X, X) = \mathrm{Var}(X)$, and $\mathrm{Cov}(X, Y) = \mathrm{Cov}(Y, X)$.
+- **Constants.** $\mathrm{Cov}(aX + b,\ cY + d) = ac\,\mathrm{Cov}(X, Y)$. Shifts drop out; scales multiply.
+- **Sums split term by term.** $\mathrm{Cov}(X + Y,\ W) = \mathrm{Cov}(X, W) + \mathrm{Cov}(Y, W)$. To expand a covariance of two sums, multiply out every pair, like expanding brackets.
+- **Independence gives zero.** If $X$ and $Y$ are independent then $\mathrm{Cov}(X, Y) = 0$. The converse is **false** in general (Problem 8 has a counterexample).
+- **Variance of any sum.** Expanding $\mathrm{Cov}(X + Y, X + Y)$ with the rule above:
+
+$$
+\mathrm{Var}(X + Y) = \mathrm{Var}(X) + \mathrm{Var}(Y) + 2\,\mathrm{Cov}(X, Y).
+$$
+
+**Covariance matrices.** For a random vector $X = (X_1, \dots, X_d)$, the **[covariance matrix](https://en.wikipedia.org/wiki/Covariance_matrix)** $\Sigma$ has entry $\Sigma_{ij} = \mathrm{Cov}(X_i, X_j)$. Its diagonal holds the variances, and it is symmetric. The one formula worth memorizing is how a matrix and a shift act on it:
+
+::: {.boxed-eq}
+$$
+\mathbb{E}[AX + b] = A\,\mathbb{E}[X] + b, \qquad \mathrm{Cov}(AX + b) = A\,\Sigma\,A^\top.
+$$
+:::
+
+This is the vector version of $\mathrm{Var}(aX + b) = a^2\,\mathrm{Var}(X)$: the shift $b$ drops out, and $A$ appears on both sides because a covariance involves two copies of the vector.
+
+**Worked example, a single covariance.** In the R1 diagnostic test, $D$ and $T$ are 0/1 variables, so $\mathbb{E}[D] = p(D = 1) = 0.10$, $\mathbb{E}[T] = 0.27$, and $\mathbb{E}[DT] = p(D = 1, T = 1) = 0.09$. Then $\mathrm{Cov}(D, T) = 0.09 - 0.10 \times 0.27 = 0.063$. It is positive: a positive test and the disease tend to occur together.
+
+**Worked example, a covariance matrix.** Let $X_1$ and $X_2$ be independent with variances 1 and 4, so $\Sigma = \mathrm{diag}(1, 4)$. Form the sum and difference $Y = (X_1 + X_2,\ X_1 - X_2)$, which is $Y = AX$ with the matrix below:
+
+$$
+A = \begin{pmatrix} 1 & 1 \\ 1 & -1 \end{pmatrix}, \qquad A\Sigma = \begin{pmatrix} 1 & 4 \\ 1 & -4 \end{pmatrix}, \qquad A\Sigma A^\top = \begin{pmatrix} 5 & -3 \\ -3 & 5 \end{pmatrix}.
+$$
+
+Check two entries with the scalar rules: $\mathrm{Var}(X_1 + X_2) = 1 + 4 = 5$, and $\mathrm{Cov}(X_1 + X_2,\ X_1 - X_2) = \mathrm{Var}(X_1) - \mathrm{Var}(X_2) = 1 - 4 = -3$, because the cross terms cancel. Even though $X_1$ and $X_2$ are independent, the sum and difference are correlated.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: Covariance and covariance matrices"}
+What the symbols stand for:
+
+- $\mathrm{Cov}(X, Y)$: a fixed number; its sign says whether the two move together or apart.
+- $\rho$: covariance on a $-1$ to $1$ scale, free of units.
+- $\Sigma$: the covariance matrix of a vector; $A$ and $b$: a fixed matrix and shift we apply to it.
+
+Taking the equations apart:
+
+- $\mathbb{E}[XY] - \mathbb{E}[X]\,\mathbb{E}[Y]$: the same "mean of the product minus product of the means" pattern as the variance shortcut.
+- $2\,\mathrm{Cov}(X, Y)$ in $\mathrm{Var}(X + Y)$: the two cross terms $\mathrm{Cov}(X, Y) + \mathrm{Cov}(Y, X)$ from expanding the brackets.
+- $A\Sigma A^\top$: each entry is a covariance of two linear combinations, expanded pair by pair.
+
+A teaching example, perfect correlation. Let $\mathrm{Var}(X) = 2$ and $Y = 3X + 1$.
+
+- $\mathrm{Cov}(X, Y) = 3\,\mathrm{Cov}(X, X) = 3 \cdot 2 = 6$.
+- $\mathrm{Var}(Y) = 9 \cdot 2 = 18$.
+- $\rho = 6 / (\sqrt{2}\,\sqrt{18}) = 6 / 6 = 1$: $Y$ is an exact increasing linear function of $X$, so the correlation is as large as it can be.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- Expand a covariance of sums like brackets, then kill every pair that is independent. That one move answers most "compute the variance of this observation" parts.
+- $\mathrm{Cov}(AX + b) = A\Sigma A^\top$ is how every linear-Gaussian model in the course gets its covariance: PPCA, Bayesian regression, Gaussian processes.
+- Zero covariance does not mean independence, except for jointly Gaussian variables ([R6](#sec-xp-r6)).
+:::
+
+## R5. Conditioning on a hidden variable, then averaging over it {#sec-xp-r5}
+
+Latent variable models are written in two stages: first draw a hidden $Z$, then draw the observation $X$ given $Z$. Exam questions follow the same two stages. "What is the distribution of $X$ given $Z = 1$?" asks about the second stage alone. "What is the variance of $X$?" asks us to undo both stages at once. This section is about moving between the two.
+
+**Step 1: freeze the hidden variable.** To get the conditional distribution of $X$ given $Z = z$, substitute the value $z$ wherever $Z$ appears. What is left random is only the noise. For example, if $X = 3Z + \epsilon$ with noise $\epsilon$ of mean 0 and variance 1, independent of $Z$, then given $Z = z$ we have $X = 3z + \epsilon$: mean $3z$, variance 1.
+
+::: {.definition-block}
+**Definition.** The **[conditional expectation](https://en.wikipedia.org/wiki/Conditional_expectation)** $\mathbb{E}[X \mid Z = z]$ is the mean of the conditional distribution of $X$ given $Z = z$. Written $\mathbb{E}[X \mid Z]$ (with $Z$ left unspecified), it is a **function of the random variable $Z$**, so it is itself random. The **conditional variance** $\mathrm{Var}(X \mid Z)$ is defined the same way from the conditional distribution.
+:::
+
+**Step 2: average the hidden variable back out.** Two laws undo the conditioning:
+
+::: {.boxed-eq}
+$$
+\begin{gathered}
+\mathbb{E}[X] = \mathbb{E}\big[\mathbb{E}[X \mid Z]\big], \\
+\mathrm{Var}(X) = \mathbb{E}\big[\mathrm{Var}(X \mid Z)\big] + \mathrm{Var}\big(\mathbb{E}[X \mid Z]\big).
+\end{gathered}
+$$
+:::
+
+The first is the **[law of total expectation](https://en.wikipedia.org/wiki/Law_of_total_expectation)** (the tower rule): average within each value of $Z$, then average those averages. The second is the **[law of total variance](https://en.wikipedia.org/wiki/Law_of_total_variance)**: total spread is the average spread **within** each value of $Z$ plus the spread **between** the means for different values of $Z$. The same split works for covariance: $\mathrm{Cov}(X_1, X_2) = \mathbb{E}[\mathrm{Cov}(X_1, X_2 \mid Z)] + \mathrm{Cov}(\mathbb{E}[X_1 \mid Z], \mathbb{E}[X_2 \mid Z])$.
+
+**Worked example.** Let $Z$ have mean 1 and variance 2, and let $X = 3Z + \epsilon$ with $\epsilon$ of mean 0, variance 1, independent of $Z$.
+
+- Freeze: $\mathbb{E}[X \mid Z] = 3Z$ and $\mathrm{Var}(X \mid Z) = 1$.
+- Tower rule: $\mathbb{E}[X] = \mathbb{E}[3Z] = 3$.
+- Total variance: $\mathbb{E}[1] + \mathrm{Var}(3Z) = 1 + 9 \cdot 2 = 19$.
+- Check with R4 directly: $\mathrm{Var}(3Z + \epsilon) = 9 \cdot 2 + 1 = 19$. The two routes agree, as they must for a linear model. For a mixture, where $X$ is not a linear function of $Z$, only the total-variance route is available (Problem 5).
+
+**Conditional versus marginal dependence.** Two observations that share a hidden cause, $X_1 = Z + \epsilon_1$ and $X_2 = Z + \epsilon_2$, have independent noise once $Z$ is frozen, so they are **[conditionally independent](https://en.wikipedia.org/wiki/Conditional_independence)** given $Z$. Marginally they are correlated through $Z$. This is the fork from [Week 2](week02.qmd#sec-cistructures), now with numbers attached (Problem 3), and it is exactly why a PPCA observation has correlated coordinates even though its noise is diagonal.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: Conditioning on a hidden variable, then averaging over it"}
+What the symbols stand for:
+
+- $Z$: the hidden (latent) variable; $X$: the observation generated from it.
+- $\mathbb{E}[X \mid Z]$: a random quantity, the mean of $X$ for whichever value $Z$ takes.
+- $\mathrm{Var}(X \mid Z)$: the spread of $X$ that is left once $Z$ is known; often just the noise variance.
+
+Taking the equations apart:
+
+- $\mathbb{E}[\mathbb{E}[X \mid Z]]$: the inner expectation averages over $X$ with $Z$ fixed; the outer one averages over $Z$.
+- $\mathbb{E}[\mathrm{Var}(X \mid Z)]$: the within part, the average noise left after knowing $Z$.
+- $\mathrm{Var}(\mathbb{E}[X \mid Z])$: the between part, how much the conditional mean itself moves as $Z$ changes.
+
+A teaching example, a binary hidden variable. Let $Z \in \{-1, 1\}$ with probability $\tfrac12$ each, and $X = 2Z + \epsilon$ with noise variance $\tfrac14$.
+
+- Freeze $Z = 1$: $X$ has mean 2 and variance $\tfrac14$.
+- Tower rule: $\mathbb{E}[X] = \tfrac12 (2) + \tfrac12 (-2) = 0$.
+- Within part: $\tfrac14$. Between part: $\mathrm{Var}(2Z) = 4\,\mathrm{Var}(Z) = 4 \cdot 1 = 4$.
+- Total: $\mathrm{Var}(X) = \tfrac14 + 4 = \tfrac{17}{4}$, matching $\mathrm{Var}(2Z + \epsilon) = 4 + \tfrac14$ from R4.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- "Given $Z = z$" means plug in the number and keep only the noise. Most "conditional distribution of $X$ given $Z$" parts are one line.
+- Total variance is within plus between. Variables that are independent once the hidden cause is known can still be strongly correlated before it is known.
+:::
+
+## R6. The Gaussian toolkit {#sec-xp-r6}
+
+Gaussians are the one family where every operation in R1 to R5 stays inside the family. That is why PPCA, Bayesian regression, Gaussian processes and diffusion all reduce to computing a mean and a covariance and then naming the answer "Gaussian". Four facts carry the weight.
+
+**Fact 1: reading a Gaussian off its log density.** A univariate Gaussian $\mathcal{N}(\mu, \sigma^2)$ has log density $-\frac{(x - \mu)^2}{2\sigma^2}$ plus a constant. So any log density of the form $-a(w - b)^2 + c$ with $a > 0$ is Gaussian with mean $b$ and variance $\tfrac{1}{2a}$. Getting a quadratic into that form is [completing the square](week09.qmd#sec-w9-cts).
+
+**Fact 2: linear maps keep Gaussians Gaussian.** If $X \sim \mathcal{N}(\mu, \Sigma)$, then $AX + b \sim \mathcal{N}(A\mu + b,\ A\Sigma A^\top)$. The mean and covariance come from R4; the Gaussian shape is the new information. In particular, a sum of independent Gaussians is Gaussian, with means added and variances added.
+
+**Fact 3: the joint of a linear-Gaussian model.** If $Z \sim \mathcal{N}(\mu_z, \Sigma_z)$ and $X = WZ + b + \epsilon$ with $\epsilon \sim \mathcal{N}(0, \Psi)$ independent of $Z$, then $(Z, X)$ is jointly Gaussian ([multivariate normal](https://en.wikipedia.org/wiki/Multivariate_normal_distribution)) with
+
+$$
+\mathbb{E}\begin{pmatrix} Z \\ X \end{pmatrix} = \begin{pmatrix} \mu_z \\ W\mu_z + b \end{pmatrix}, \qquad \mathrm{Cov}\begin{pmatrix} Z \\ X \end{pmatrix} = \begin{pmatrix} \Sigma_z & \Sigma_z W^\top \\ W\Sigma_z & W\Sigma_z W^\top + \Psi \end{pmatrix}.
+$$
+
+Each block is an R4 calculation: $\mathrm{Cov}(X) = W\Sigma_z W^\top + \Psi$ because the noise is independent of $Z$, and $\mathrm{Cov}(X, Z) = \mathrm{Cov}(WZ, Z) = W\Sigma_z$.
+
+**Fact 4: conditioning a joint Gaussian.** For a scalar pair, with means $\mu_1, \mu_2$, variances $\sigma_1^2, \sigma_2^2$ and covariance $\sigma_{12}$,
+
+::: {.boxed-eq}
+$$
+X_1 \mid X_2 = x_2 \ \sim\ \mathcal{N}\Big(\mu_1 + \frac{\sigma_{12}}{\sigma_2^2}(x_2 - \mu_2),\ \ \sigma_1^2 - \frac{\sigma_{12}^2}{\sigma_2^2}\Big).
+$$
+:::
+
+The mean moves from $\mu_1$ in proportion to how surprising $x_2$ was; the variance shrinks by an amount that grows with the covariance and does not depend on the observed value. The block-matrix version is in [Week 9](week09.qmd#sec-w9-cond). Also, for jointly Gaussian variables, zero covariance **does** imply independence, because the joint density factorizes when $\Sigma$ is diagonal.
+
+**Worked example: one latent, one noisy reading.** Let $Z \sim \mathcal{N}(0, 2)$ and $X = Z + \epsilon$ with $\epsilon \sim \mathcal{N}(0, \tfrac12)$ independent of $Z$.
+
+- Fact 3 with $W = 1$: $\mathrm{Var}(X) = 2 + \tfrac12 = \tfrac52$ and $\mathrm{Cov}(Z, X) = 2$.
+- Fact 4: $\mathbb{E}[Z \mid X = x] = \frac{2}{5/2}\,x = \frac{4x}{5}$ and $\mathrm{Var}(Z \mid X = x) = 2 - \frac{2^2}{5/2} = 2 - \frac85 = \frac25$.
+- At $x = \tfrac52$ the posterior is $\mathcal{N}(2, \tfrac25)$. The reading pulled $Z$ most of the way toward $x$, because the noise variance is small next to the prior variance.
+- Check with Fact 1: the log posterior is $-\frac{z^2}{4} - (x - z)^2$ plus a constant, whose $z^2$ coefficient is $-\tfrac14 - 1 = -\tfrac54$. So the variance is $\tfrac{1}{2 \cdot 5/4} = \tfrac25$. The two routes agree.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: The Gaussian toolkit"}
+What the symbols stand for:
+
+- $\mathcal{N}(\mu, \Sigma)$: a Gaussian with mean $\mu$ and covariance $\Sigma$.
+- $W$, $b$: the fixed weights and offset of a linear model; $\Psi$: the noise covariance.
+- $\sigma_{12}$: the covariance between the variable we want and the variable we observe.
+
+Taking the equations apart:
+
+- $-a(w - b)^2 + c$: the coefficient $a$ sets the variance $\tfrac{1}{2a}$; the centre $b$ is the mean; $c$ is absorbed by normalization.
+- $W\Sigma_z W^\top + \Psi$: signal covariance passed through the weights, plus independent noise.
+- $\tfrac{\sigma_{12}}{\sigma_2^2}(x_2 - \mu_2)$: a regression coefficient times the surprise in the observation.
+- $\sigma_1^2 - \tfrac{\sigma_{12}^2}{\sigma_2^2}$: prior variance minus the part the observation explains.
+
+A teaching example, reading off a log density. Suppose $\log p(w \mid \mathcal{D}) = -2w^2 + 6w$ plus a constant.
+
+- Factor out the leading coefficient: $-2(w^2 - 3w)$.
+- Complete the square: $w^2 - 3w = (w - \tfrac32)^2 - \tfrac94$, so the log density is $-2(w - \tfrac32)^2 + \tfrac92$.
+- Read off: $a = 2$ and $b = \tfrac32$, so $w \mid \mathcal{D} \sim \mathcal{N}(\tfrac32, \tfrac14)$.
+- Check: the derivative $-4w + 6$ is zero at $w = \tfrac32$, the mean.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- With Gaussians, the work is always "find the mean, find the covariance". The Gaussian shape comes for free from linearity.
+- Conditioning moves the mean by covariance over variance times the surprise, and shrinks the variance by a fixed amount. More covariance with what we observe means more shrinkage.
+:::
+
+## Part B: practice problems {#sec-xp-partB}
+
+Eight problems, in the same order as the refresher. Each stem lists the exam-prep questions it prepares for.
+
+## Problem 1: Two binary variables from a joint table {#prb-xp-1}
+
+Two binary variables $X$ and $Y$ have this joint distribution:
+
+| | $Y = 0$ | $Y = 1$ |
+|:--|--:|--:|
+| $X = 0$ | $\tfrac{3}{10}$ | $\tfrac{1}{10}$ |
+| $X = 1$ | $\tfrac{2}{10}$ | $\tfrac{4}{10}$ |
+
+1. Find the marginals $p(X = 1)$ and $p(Y = 1)$.
+2. Find $p(Y = 1 \mid X = 1)$ and $p(Y = 1 \mid X = 0)$.
+3. Are $X$ and $Y$ independent? Justify with one cell.
+4. Let $S = X + Y$. Write the distribution of $S$, then compute $\mathbb{E}[S]$ and $\mathrm{Var}(S)$.
+
+*Prepares for:* [sld06-q1](exam-prep.qmd#sld06-q1), [midterm-markov](exam-prep.qmd#midterm-markov).
+
+::: {.callout-tip collapse="true" .practice-answer title="Worked solution"}
+This uses [R1](#sec-xp-r1) for parts 1 to 3 and [R2](#sec-xp-r2) and [R3](#sec-xp-r3) for part 4.
+
+**Part 1.** Sum each row for $X$ and each column for $Y$: $p(X = 1) = \tfrac{2}{10} + \tfrac{4}{10} = \tfrac35$ and $p(Y = 1) = \tfrac{1}{10} + \tfrac{4}{10} = \tfrac12$.
+
+**Part 2.** The slice $X = 1$ is the bottom row, $(\tfrac{2}{10}, \tfrac{4}{10})$, with total $\tfrac{6}{10}$. Renormalizing gives $p(Y = 1 \mid X = 1) = \tfrac{4/10}{6/10} = \tfrac23$. The slice $X = 0$ is $(\tfrac{3}{10}, \tfrac{1}{10})$ with total $\tfrac{4}{10}$, so $p(Y = 1 \mid X = 0) = \tfrac{1/10}{4/10} = \tfrac14$.
+
+**Part 3.** No. The cell $X = 1, Y = 1$ has joint $\tfrac{4}{10}$, but the product of marginals is $\tfrac35 \cdot \tfrac12 = \tfrac{3}{10}$. Part 2 says the same thing: $p(Y = 1 \mid X)$ changes with $X$.
+
+**Part 4.** $S = 0$ only from $(0, 0)$; $S = 1$ from $(0, 1)$ or $(1, 0)$; $S = 2$ only from $(1, 1)$. So $p(S = 0) = \tfrac{3}{10}$, $p(S = 1) = \tfrac{1}{10} + \tfrac{2}{10} = \tfrac{3}{10}$ and $p(S = 2) = \tfrac{4}{10}$.
+
+- $\mathbb{E}[S] = 0 \cdot \tfrac{3}{10} + 1 \cdot \tfrac{3}{10} + 2 \cdot \tfrac{4}{10} = \tfrac{11}{10}$. By linearity this must equal $\mathbb{E}[X] + \mathbb{E}[Y] = \tfrac35 + \tfrac12$, and it does.
+- $\mathbb{E}[S^2] = 0 + 1 \cdot \tfrac{3}{10} + 4 \cdot \tfrac{4}{10} = \tfrac{19}{10}$.
+- $\mathrm{Var}(S) = \tfrac{19}{10} - \tfrac{121}{100} = \tfrac{69}{100}$.
+
+Notice that $\mathrm{Var}(X) + \mathrm{Var}(Y) = \tfrac35 \cdot \tfrac25 + \tfrac12 \cdot \tfrac12 = \tfrac{49}{100}$ is too small. The missing $\tfrac{20}{100}$ is $2\,\mathrm{Cov}(X, Y)$, with $\mathrm{Cov}(X, Y) = \tfrac{4}{10} - \tfrac{3}{10} = \tfrac{1}{10}$ ([R4](#sec-xp-r4)).
+
+**Answer.** $p(X = 1) = \tfrac35$, $p(Y = 1) = \tfrac12$; $p(Y = 1 \mid X = 1) = \tfrac23$, $p(Y = 1 \mid X = 0) = \tfrac14$; not independent; $S$ takes $0, 1, 2$ with probabilities $\tfrac{3}{10}, \tfrac{3}{10}, \tfrac{4}{10}$, $\mathbb{E}[S] = \tfrac{11}{10}$, $\mathrm{Var}(S) = \tfrac{69}{100}$.
+
+**Key takeaways.**
+
+- A conditional is a renormalized row or column. Check it sums to 1 before moving on.
+- Means of sums add regardless of dependence; variances of sums add only when the covariance is zero.
+:::
+
+::: {.callout-tip collapse="true" .clarification title="Question: Which equations does this problem use, and how does it map onto them?"}
+**Key equations.**
+
+$$
+p(x) = \sum_y p(x, y), \qquad p(y \mid x) = \frac{p(x, y)}{p(x)}, \qquad \mathrm{Var}(S) = \mathbb{E}[S^2] - (\mathbb{E}[S])^2.
+$$
+
+**Variables.**
+
+- $p(x, y)$: the four table entries, given.
+- $p(x)$, $p(y)$: row and column totals.
+- $S$: a new random variable built from $X$ and $Y$; its distribution comes from grouping cells with the same sum.
+
+**How the problem maps onto them.**
+
+1. Part 1 is the sum rule, once over rows and once over columns.
+2. Part 2 is the conditional formula with the row total as denominator.
+3. Part 3 compares one joint cell with the product of marginals.
+4. Part 4 groups the four cells by the value of $X + Y$, then applies the expectation sum and the variance shortcut.
+:::
+
+## Problem 2: How many Monte Carlo samples? {#prb-xp-2}
+
+Let $X$ take the values $0, 2, 4$ with probabilities $\tfrac14, \tfrac12, \tfrac14$. We estimate $m = \mathbb{E}[X]$ by the average $\hat m = \frac1S \sum_{s=1}^{S} X_s$ of $S$ independent draws.
+
+1. Compute $m$ and $v = \mathrm{Var}(X)$.
+2. Compute $\mathbb{E}[\hat m]$ and $\mathrm{Var}(\hat m)$ in terms of $S$.
+3. How large must $S$ be for the standard deviation of $\hat m$ to be at most $\tfrac{1}{10}$?
+4. We now estimate $p(X = 4)$ by the fraction of the $S$ draws that equal 4. Write this as a Monte Carlo average, and give its mean and its standard deviation when $S = 300$.
+
+*Prepares for:* [sld04-q3](exam-prep.qmd#sld04-q3), [sld04-q4](exam-prep.qmd#sld04-q4).
+
+::: {.callout-tip collapse="true" .practice-answer title="Worked solution"}
+This uses [R2](#sec-xp-r2) and [R3](#sec-xp-r3), and the [simple Monte Carlo](week04.qmd#sec-simplemc) estimator from Week 4.
+
+**Part 1.** $m = 0 \cdot \tfrac14 + 2 \cdot \tfrac12 + 4 \cdot \tfrac14 = 2$. Then $\mathbb{E}[X^2] = 0 + 4 \cdot \tfrac12 + 16 \cdot \tfrac14 = 6$, so $v = 6 - 2^2 = 2$.
+
+**Part 2.** By linearity, $\mathbb{E}[\hat m] = \frac1S \cdot S \cdot m = 2$: the estimator is unbiased. By the averaging rule, $\mathrm{Var}(\hat m) = \frac{v}{S} = \frac{2}{S}$.
+
+**Part 3.** A standard deviation of at most $\tfrac{1}{10}$ means a variance of at most $\tfrac{1}{100}$. So $\frac{2}{S} \le \frac{1}{100}$, which gives $S \ge 200$.
+
+**Part 4.** The fraction is $\frac1S \sum_s \mathbb{1}[X_s = 4]$, a Monte Carlo average of the indicator. Its mean is $\mathbb{E}\big[\mathbb{1}[X = 4]\big] = p(X = 4) = \tfrac14$. One indicator is a Bernoulli$(\tfrac14)$ variable, with variance $\tfrac14 \cdot \tfrac34 = \tfrac{3}{16}$. So with $S = 300$ the variance is $\frac{3/16}{300} = \frac{1}{1600}$, and the standard deviation is $\tfrac{1}{40}$.
+
+**Answer.** $m = 2$, $v = 2$; $\mathbb{E}[\hat m] = 2$, $\mathrm{Var}(\hat m) = 2/S$; $S \ge 200$; the indicator average has mean $\tfrac14$ and standard deviation $\tfrac{1}{40}$ at $S = 300$.
+
+**Key takeaways.**
+
+- A Monte Carlo average is unbiased by linearity alone; independence is only needed for the variance.
+- To hit a target standard deviation, square it and solve $v / S \le \text{target}^2$ for $S$.
+- A probability is the expectation of an indicator, and an indicator's variance is the Bernoulli formula.
+:::
+
+::: {.callout-tip collapse="true" .clarification title="Question: Which equations does this problem use, and how does it map onto them?"}
+**Key equations.**
+
+$$
+\mathbb{E}[\hat m] = m, \qquad \mathrm{Var}(\hat m) = \frac{v}{S}, \qquad \mathrm{Var}\big(\mathbb{1}[X \in A]\big) = p(1 - p).
+$$
+
+**Variables.**
+
+- $m$: the true mean we want, here $\mathbb{E}[X]$.
+- $v$: the variance of a single draw of the averaged quantity.
+- $S$: the number of independent draws; $p$: the probability of the event in part 4.
+
+**How the problem maps onto them.**
+
+1. Part 1 computes $m$ and $v$ from the three-value distribution.
+2. Part 2 plugs $v = 2$ into $v / S$.
+3. Part 3 turns "standard deviation at most $\tfrac{1}{10}$" into "variance at most $\tfrac{1}{100}$" and solves for $S$.
+4. Part 4 swaps the averaged function for an indicator, so $v$ becomes $p(1 - p)$ with $p = \tfrac14$.
+:::
+
+## Problem 3: Two observations that share a hidden cause {#prb-xp-3}
+
+Let $Z$ have mean 0 and variance 4, and let $\epsilon_1$ and $\epsilon_2$ each have mean 0 and variance 1. The three are mutually independent. We observe
+
+$$
+X_1 = Z + \epsilon_1, \qquad X_2 = Z + \epsilon_2.
+$$
+
+1. Compute $\mathrm{Var}(X_1)$ and $\mathrm{Var}(X_2)$.
+2. Compute $\mathrm{Cov}(X_1, X_2)$ and the correlation of $X_1$ and $X_2$.
+3. Compute $\mathrm{Var}(X_1 - X_2)$ in two ways: with the variance-of-a-sum formula, and directly from what $X_1 - X_2$ equals.
+4. Compute $\mathrm{Cov}(X_1, X_2 \mid Z = z)$. Are $X_1$ and $X_2$ independent? Are they independent given $Z$?
+
+*Prepares for:* [sld02-q4](exam-prep.qmd#sld02-q4), [sld10-q2](exam-prep.qmd#sld10-q2), practice final Q5.
+
+::: {.callout-tip collapse="true" .practice-answer title="Worked solution"}
+This uses [R4](#sec-xp-r4) for parts 1 to 3 and [R5](#sec-xp-r5) for part 4. No Gaussian assumption is needed: only means, variances and independence.
+
+**Part 1.** $Z$ and $\epsilon_1$ are independent, so their covariance is 0 and $\mathrm{Var}(X_1) = \mathrm{Var}(Z) + \mathrm{Var}(\epsilon_1) = 4 + 1 = 5$. The same holds for $X_2$.
+
+**Part 2.** Expand the covariance like brackets:
+
+$$
+\begin{aligned}
+\mathrm{Cov}(Z + \epsilon_1,\ Z + \epsilon_2) &= \mathrm{Cov}(Z, Z) + \mathrm{Cov}(Z, \epsilon_2) \\
+&\quad + \mathrm{Cov}(\epsilon_1, Z) + \mathrm{Cov}(\epsilon_1, \epsilon_2).
+\end{aligned}
+$$
+
+Every pair except the first is independent, so the covariance is $\mathrm{Var}(Z) = 4$. The correlation is $\frac{4}{\sqrt5 \cdot \sqrt5} = \frac45$.
+
+**Part 3.** With the formula: $\mathrm{Var}(X_1 - X_2) = \mathrm{Var}(X_1) + \mathrm{Var}(X_2) - 2\,\mathrm{Cov}(X_1, X_2) = 5 + 5 - 8 = 2$. Directly: $X_1 - X_2 = \epsilon_1 - \epsilon_2$, because the shared $Z$ cancels, so the variance is $1 + 1 = 2$. Both routes agree.
+
+**Part 4.** Freeze $Z = z$: then $X_1 = z + \epsilon_1$ and $X_2 = z + \epsilon_2$. The constants $z$ drop out of the covariance, leaving $\mathrm{Cov}(\epsilon_1, \epsilon_2) = 0$. Given $Z$, the only randomness left is the two independent noises, so $X_1$ and $X_2$ are independent given $Z$. Marginally they are **not** independent, since part 2 found a nonzero covariance. The law of total covariance shows where the 4 comes from: $\mathbb{E}[0] + \mathrm{Cov}(\mathbb{E}[X_1 \mid Z], \mathbb{E}[X_2 \mid Z]) = \mathrm{Cov}(Z, Z) = 4$.
+
+**Answer.** Both variances are 5; covariance 4, correlation $\tfrac45$; $\mathrm{Var}(X_1 - X_2) = 2$; the conditional covariance is 0, so $X_1$ and $X_2$ are conditionally independent given $Z$ but marginally dependent.
+
+**Key takeaways.**
+
+- A shared hidden cause is what creates covariance between observations. Its variance is exactly the covariance here.
+- Differences cancel shared parts: subtracting two readings of the same $Z$ removes $Z$ entirely.
+- "Independent given $Z$" and "independent" are different claims. This is the fork from Week 2, now with numbers.
+:::
+
+::: {.callout-tip collapse="true" .clarification title="Question: Which equations does this problem use, and how does it map onto them?"}
+**Key equations.**
+
+$$
+\begin{gathered}
+\mathrm{Var}(X \pm Y) = \mathrm{Var}(X) + \mathrm{Var}(Y) \pm 2\,\mathrm{Cov}(X, Y), \\
+\mathrm{Cov}\Big(\sum_i U_i, \sum_j V_j\Big) = \sum_{i,j} \mathrm{Cov}(U_i, V_j).
+\end{gathered}
+$$
+
+**Variables.**
+
+- $Z$: the shared hidden cause, variance 4.
+- $\epsilon_1, \epsilon_2$: private noise, variance 1 each, independent of everything else.
+- $X_1, X_2$: the two observations, each a sum of the shared part and its own noise.
+
+**How the problem maps onto them.**
+
+1. Part 1 uses the variance-of-a-sum formula with a zero covariance.
+2. Part 2 expands the covariance of two sums into four pairs and keeps only the shared pair.
+3. Part 3 uses the minus version of the variance formula, then confirms it by cancelling $Z$.
+4. Part 4 freezes $Z$ as in R5 and recomputes the covariance with only the noises left.
+:::
+
+## Problem 4: PPCA with a negative loading {#prb-xp-4}
+
+Consider the [probabilistic PCA](week08.qmd#sec-w8-ppca) model
+
+$$
+X = wZ + \epsilon, \qquad w = \begin{pmatrix} 1 \\ -1 \end{pmatrix}, \qquad Z \sim \mathcal{N}(0, 1), \qquad \epsilon \sim \mathcal{N}\big(0, \tfrac12 I_2\big),
+$$
+
+with $Z$ and $\epsilon$ independent.
+
+1. What is the conditional distribution of $X$ given $Z = 2$?
+2. Find the marginal distribution of $X$. What is the correlation between $X_1$ and $X_2$, and why is it negative?
+3. You may use $\mathbb{E}[Z \mid X = x] = \frac{w^\top x}{w^\top w + \sigma^2}$ and $\mathrm{Var}(Z \mid X = x) = \frac{\sigma^2}{w^\top w + \sigma^2}$, where $\sigma^2$ is the noise variance. Compute both for $x = (3, -2)$.
+
+*Prepares for:* [sld10-q2](exam-prep.qmd#sld10-q2), [sld10-q3](exam-prep.qmd#sld10-q3), practice final Q5.
+
+::: {.callout-tip collapse="true" .practice-answer title="Worked solution"}
+This uses [R5](#sec-xp-r5) for part 1, [R4](#sec-xp-r4) and [R6](#sec-xp-r6) for part 2, and the PPCA posterior from [Week 8](week08.qmd#sec-w8-ppca) for part 3.
+
+**Part 1.** Freeze $Z = 2$: $X = 2w + \epsilon = (2, -2) + \epsilon$. Adding a constant to a Gaussian shifts its mean, so $X \mid Z = 2 \sim \mathcal{N}\big((2, -2),\ \tfrac12 I_2\big)$.
+
+**Part 2.** $X$ is a linear map of the Gaussian $Z$ plus independent Gaussian noise, so it is Gaussian with mean $w \cdot 0 + 0 = 0$. Its covariance is $\mathrm{Cov}(wZ) + \mathrm{Cov}(\epsilon) = w\,\mathrm{Var}(Z)\,w^\top + \tfrac12 I_2$:
+
+$$
+ww^\top + \tfrac12 I_2 = \begin{pmatrix} 1 & -1 \\ -1 & 1 \end{pmatrix} + \begin{pmatrix} \tfrac12 & 0 \\ 0 & \tfrac12 \end{pmatrix} = \begin{pmatrix} \tfrac32 & -1 \\ -1 & \tfrac32 \end{pmatrix}.
+$$
+
+So $X \sim \mathcal{N}(0, \cdot)$ with this covariance. The correlation is $\frac{-1}{\sqrt{3/2}\,\sqrt{3/2}} = \frac{-1}{3/2} = -\frac23$. It is negative because the two loadings have opposite signs: when $Z$ is large, $X_1$ goes up and $X_2$ goes down. The noise is diagonal and adds no covariance; all of it comes from the shared $Z$, as in Problem 3.
+
+**Part 3.** Here $\sigma^2 = \tfrac12$, $w^\top w = 1 + 1 = 2$ and $w^\top x = 3 + 2 = 5$. So
+
+$$
+\mathbb{E}[Z \mid X = x] = \frac{5}{2 + \tfrac12} = 2, \qquad \mathrm{Var}(Z \mid X = x) = \frac{1/2}{5/2} = \frac15.
+$$
+
+As a check, R6 Fact 4 in block form gives the same numbers: $\mathrm{Cov}(Z, X) = w^\top = (1, -1)$, and $(1, -1)$ times the inverse of the part 2 covariance is $(\tfrac25, -\tfrac25)$. Multiplying by $x$ gives $\tfrac65 + \tfrac45 = 2$, and the variance is $1 - (\tfrac25 + \tfrac25) = \tfrac15$.
+
+**Answer.** $X \mid Z = 2 \sim \mathcal{N}((2, -2), \tfrac12 I_2)$; $X \sim \mathcal{N}\big(0, \begin{pmatrix} 3/2 & -1 \\ -1 & 3/2 \end{pmatrix}\big)$ with correlation $-\tfrac23$; posterior mean 2 and variance $\tfrac15$.
+
+**Key takeaways.**
+
+- In PPCA the marginal covariance is always $ww^\top + \sigma^2 I$: the low-rank part from the latent, plus diagonal noise.
+- The sign pattern of $w$ sets the sign of the correlations between coordinates.
+- The posterior variance of $Z$ does not depend on the observed $x$, only on $w$ and $\sigma^2$.
+:::
+
+::: {.callout-tip collapse="true" .clarification title="Question: Which equations does this problem use, and how does it map onto them?"}
+**Key equations.**
+
+$$
+\begin{gathered}
+X \mid Z = z \sim \mathcal{N}(wz, \sigma^2 I), \qquad X \sim \mathcal{N}(0,\ ww^\top + \sigma^2 I), \\
+\mathbb{E}[Z \mid X = x] = \frac{w^\top x}{w^\top w + \sigma^2}.
+\end{gathered}
+$$
+
+**Variables.**
+
+- $w = (1, -1)$: the loading vector, fixed.
+- $\sigma^2 = \tfrac12$: the noise variance on each coordinate.
+- $Z$: the scalar latent with prior $\mathcal{N}(0, 1)$; $x = (3, -2)$: the observed point.
+
+**How the problem maps onto them.**
+
+1. Part 1 is the first equation with $z = 2$: freeze the latent, keep only the noise.
+2. Part 2 is the second equation, which is $\mathrm{Cov}(AX + b) = A\Sigma A^\top$ with $A = w$ plus the independent noise covariance.
+3. Part 3 plugs $w^\top x$, $w^\top w$ and $\sigma^2$ into the given posterior formulas.
+:::
+
+## Problem 5: The mean and variance of a mixture {#prb-xp-5}
+
+A two-component [Gaussian mixture](week08.qmd#sec-w8-latent) draws a hidden label $Z \in \{0, 1\}$ with $p(Z = 1) = \tfrac14$, then draws
+
+$$
+X \mid Z = 0 \sim \mathcal{N}(0, 1), \qquad X \mid Z = 1 \sim \mathcal{N}(4, 3).
+$$
+
+1. Compute $\mathbb{E}[X]$ with the tower rule.
+2. Compute $\mathrm{Var}(X)$ with the law of total variance. Then check it by computing $\mathbb{E}[X^2]$.
+3. The marginal variance is larger than the variance of either component. Explain why, using the two terms from part 2.
+
+*Prepares for:* [sld10-q1](exam-prep.qmd#sld10-q1), [sld10-q4](exam-prep.qmd#sld10-q4).
+
+::: {.callout-tip collapse="true" .practice-answer title="Worked solution"}
+This uses [R5](#sec-xp-r5). Here $X$ is not a linear function of $Z$, so the R4 shortcut is unavailable and the two laws do the work.
+
+**Part 1.** $\mathbb{E}[X \mid Z]$ is 0 when $Z = 0$ and 4 when $Z = 1$. Averaging over $Z$: $\mathbb{E}[X] = \tfrac34 \cdot 0 + \tfrac14 \cdot 4 = 1$.
+
+**Part 2.** The within part averages the component variances: $\mathbb{E}[\mathrm{Var}(X \mid Z)] = \tfrac34 \cdot 1 + \tfrac14 \cdot 3 = \tfrac32$. The between part is the variance of $\mathbb{E}[X \mid Z]$, which takes the value 0 with probability $\tfrac34$ and 4 with probability $\tfrac14$. Its mean is 1 and its mean square is $16 \cdot \tfrac14 = 4$, so its variance is $4 - 1 = 3$. Adding:
+
+$$
+\mathrm{Var}(X) = \tfrac32 + 3 = \tfrac92.
+$$
+
+Check: within each component, $\mathbb{E}[X^2 \mid Z] = \mathrm{Var}(X \mid Z) + (\mathbb{E}[X \mid Z])^2$, which is $1 + 0 = 1$ for $Z = 0$ and $3 + 16 = 19$ for $Z = 1$. The tower rule gives $\mathbb{E}[X^2] = \tfrac34 \cdot 1 + \tfrac14 \cdot 19 = \tfrac{11}{2}$, so $\mathrm{Var}(X) = \tfrac{11}{2} - 1 = \tfrac92$. The two routes agree.
+
+**Part 3.** The marginal variance is the average within-component spread ($\tfrac32$) **plus** the spread of the component means around the overall mean ($3$). Even if both components were very narrow, the mixture would still be spread out, because its draws come from two places, 0 and 4.
+
+**Answer.** $\mathbb{E}[X] = 1$; $\mathrm{Var}(X) = \tfrac92$, confirmed by $\mathbb{E}[X^2] = \tfrac{11}{2}$; the extra spread is the between-component term.
+
+**Key takeaways.**
+
+- For a mixture, use the tower rule for the mean and within plus between for the variance.
+- $\mathbb{E}[X^2 \mid Z] = \mathrm{Var}(X \mid Z) + (\mathbb{E}[X \mid Z])^2$ is the bridge when the second-moment route is easier.
+- A mixture is wider than its components because of the gap between their means, not only their own widths.
+:::
+
+::: {.callout-tip collapse="true" .clarification title="Question: Which equations does this problem use, and how does it map onto them?"}
+**Key equations.**
+
+$$
+\begin{gathered}
+\mathbb{E}[X] = \sum_z p(z)\,\mathbb{E}[X \mid Z = z], \\
+\mathrm{Var}(X) = \mathbb{E}\big[\mathrm{Var}(X \mid Z)\big] + \mathrm{Var}\big(\mathbb{E}[X \mid Z]\big).
+\end{gathered}
+$$
+
+**Variables.**
+
+- $Z$: the component label, with $p(Z = 1) = \tfrac14$.
+- $\mathbb{E}[X \mid Z = z]$: the component means, 0 and 4.
+- $\mathrm{Var}(X \mid Z = z)$: the component variances, 1 and 3.
+
+**How the problem maps onto them.**
+
+1. Part 1 is the first equation: weight each component mean by its mixing probability.
+2. Part 2 is the second equation, with the within term from the component variances and the between term from the two-valued conditional mean.
+3. Part 3 reads the two terms of the second equation as two separate sources of spread.
+:::
+
+## Problem 6: Predictions from a weight posterior {#prb-xp-6}
+
+In a one-feature Bayesian regression $y = wx + \epsilon$ with noise $\epsilon \sim \mathcal{N}(0, 1)$, suppose the data have already produced the posterior $w \mid \mathcal{D} \sim \mathcal{N}(2, \tfrac14)$. A new response at input $x$ uses a fresh noise draw, independent of $w$.
+
+1. Find the predictive distribution of $y$ at $x = 2$.
+2. Find it at $x = 0$. Why is the predictive variance smallest at $x = 0$?
+3. Two new responses $y_1$ at $x_1 = 1$ and $y_2$ at $x_2 = 3$ use independent noise draws but the **same** $w$. Compute $\mathrm{Cov}(y_1, y_2)$.
+
+*Prepares for:* [sld11-q2](exam-prep.qmd#sld11-q2), [sld11-q3](exam-prep.qmd#sld11-q3), [sld11-q5](exam-prep.qmd#sld11-q5).
+
+::: {.callout-tip collapse="true" .practice-answer title="Worked solution"}
+This uses [R4](#sec-xp-r4), [R5](#sec-xp-r5) and [R6](#sec-xp-r6), applied to the [posterior predictive distribution](week09.qmd#sec-w9-pred) from Week 9.
+
+**Part 1.** Given $x$, $y = wx + \epsilon$ is a linear combination of two independent Gaussians, so it is Gaussian. Its mean is $\mathbb{E}[w]\,x = 2 \cdot 2 = 4$. Its variance is $x^2\,\mathrm{Var}(w) + \mathrm{Var}(\epsilon) = 4 \cdot \tfrac14 + 1 = 2$. So $y \mid x = 2, \mathcal{D} \sim \mathcal{N}(4, 2)$.
+
+**Part 2.** At $x = 0$, $y = \epsilon$, so $y \sim \mathcal{N}(0, 1)$. The weight uncertainty enters the variance multiplied by $x^2$, which is zero at $x = 0$ and grows on both sides. Only the irreducible noise is left there. This is why the predictive band in [sld11-q3](exam-prep.qmd#sld11-q3) is narrowest at the origin.
+
+**Part 3.** Expand like brackets: $\mathrm{Cov}(wx_1 + \epsilon_1,\ wx_2 + \epsilon_2)$. The noises are independent of each other and of $w$, so only the $w$ pair survives: $x_1 x_2\,\mathrm{Var}(w) = 1 \cdot 3 \cdot \tfrac14 = \tfrac34$.
+
+**Answer.** $\mathcal{N}(4, 2)$ at $x = 2$; $\mathcal{N}(0, 1)$ at $x = 0$, smallest because the weight uncertainty is scaled by $x^2$; $\mathrm{Cov}(y_1, y_2) = \tfrac34$.
+
+**Key takeaways.**
+
+- Predictive variance is "weight uncertainty pushed through the features, plus noise": $x^2\,\mathrm{Var}(w) + \sigma^2$ here, and $\psi^\top \Sigma \psi + \sigma^2$ in general.
+- Predictions at different inputs are correlated because they share the same unknown $w$. The covariance $x_1 x_2\,\mathrm{Var}(w)$ is a kernel, which is the step from Bayesian regression to [Gaussian processes](week09.qmd#sec-w9-to-gp).
+:::
+
+::: {.callout-tip collapse="true" .clarification title="Question: Which equations does this problem use, and how does it map onto them?"}
+**Key equations.**
+
+$$
+\begin{gathered}
+\mathbb{E}[y \mid x] = \mathbb{E}[w]\,x, \qquad \mathrm{Var}(y \mid x) = x^2\,\mathrm{Var}(w) + \sigma^2, \\
+\mathrm{Cov}(y_1, y_2) = x_1 x_2\,\mathrm{Var}(w).
+\end{gathered}
+$$
+
+**Variables.**
+
+- $w$: the unknown weight, with posterior mean 2 and variance $\tfrac14$.
+- $\sigma^2 = 1$: the noise variance of each new response.
+- $x, x_1, x_2$: fixed inputs where we predict.
+
+**How the problem maps onto them.**
+
+1. Part 1 uses the first two equations with $x = 2$, after noting that a linear combination of independent Gaussians is Gaussian.
+2. Part 2 uses the same equations with $x = 0$ and reads off why the $x^2$ factor vanishes.
+3. Part 3 expands the covariance of two sums and keeps the shared $w$ term, giving the third equation.
+:::
+
+## Problem 7: Conditioning on one noisy measurement {#prb-xp-7}
+
+At two inputs $a$ and $b$, the function values $(f(a), f(b))$ are jointly Gaussian with mean zero, $\mathrm{Var}(f(a)) = \mathrm{Var}(f(b)) = 2$ and $\mathrm{Cov}(f(a), f(b)) = 1$. We take one noisy measurement $y = f(a) + \epsilon$, with $\epsilon \sim \mathcal{N}(0, 1)$ independent of $f$.
+
+1. Write the joint distribution of $(f(b), y)$.
+2. We observe $y = \tfrac32$. Find the conditional mean and variance of $f(b)$.
+3. Suppose instead we measured at a third input $c$, with $\mathrm{Var}(f(c)) = 2$, $\mathrm{Cov}(f(c), f(b)) = \tfrac14$ and the same noise. What would the conditional variance of $f(b)$ be? Which measurement is more useful for learning $f(b)$?
+4. Back at input $a$: what is the conditional variance of $f(b)$ if the measurement had no noise?
+
+*Prepares for:* [sld11-q4](exam-prep.qmd#sld11-q4), [sld11-q3](exam-prep.qmd#sld11-q3), practice final Q7.
+
+::: {.callout-tip collapse="true" .practice-answer title="Worked solution"}
+This uses [R4](#sec-xp-r4) to build the joint and [R6](#sec-xp-r6) Fact 4 to condition, the same steps as [Gaussian process regression](week09.qmd#sec-w9-gpr) in Week 9.
+
+**Part 1.** Both are linear combinations of the jointly Gaussian $(f(a), f(b), \epsilon)$, so the pair is jointly Gaussian with mean 0. Its covariance entries: $\mathrm{Var}(f(b)) = 2$; $\mathrm{Var}(y) = \mathrm{Var}(f(a)) + \mathrm{Var}(\epsilon) = 3$; $\mathrm{Cov}(f(b), y) = \mathrm{Cov}(f(b), f(a)) + \mathrm{Cov}(f(b), \epsilon) = 1 + 0 = 1$.
+
+$$
+\begin{pmatrix} f(b) \\ y \end{pmatrix} \sim \mathcal{N}\left(\begin{pmatrix} 0 \\ 0 \end{pmatrix},\ \begin{pmatrix} 2 & 1 \\ 1 & 3 \end{pmatrix}\right).
+$$
+
+**Part 2.** Fact 4 with $\sigma_{12} = 1$ and $\sigma_2^2 = 3$:
+
+$$
+\mathbb{E}[f(b) \mid y] = \tfrac13 \cdot \tfrac32 = \tfrac12, \qquad \mathrm{Var}(f(b) \mid y) = 2 - \tfrac{1^2}{3} = \tfrac53.
+$$
+
+**Part 3.** Same steps with $\sigma_{12} = \tfrac14$: the variance is $2 - \frac{(1/4)^2}{3} = 2 - \frac{1}{48} = \frac{95}{48}$. Compare on a common denominator: the prior variance is $\tfrac{96}{48}$, measuring at $a$ leaves $\tfrac{80}{48}$, and measuring at $c$ leaves $\tfrac{95}{48}$. The measurement at $a$ removes far more uncertainty, because $f(a)$ has a much larger covariance with $f(b)$.
+
+**Part 4.** Without noise, $y = f(a)$ and $\mathrm{Var}(y) = 2$. The conditional variance is $2 - \tfrac{1}{2} = \tfrac32$. Noise makes the same measurement less informative: $\tfrac32 < \tfrac53$.
+
+**Answer.** $(f(b), y)$ is zero-mean Gaussian with covariance $\begin{pmatrix} 2 & 1 \\ 1 & 3 \end{pmatrix}$; given $y = \tfrac32$, $f(b)$ has mean $\tfrac12$ and variance $\tfrac53$; measuring at $c$ leaves variance $\tfrac{95}{48}$, so $a$ is more useful; a noise-free measurement at $a$ leaves $\tfrac32$.
+
+**Key takeaways.**
+
+- To condition, first build the joint covariance with the bracket rule, then apply the formula. Noise adds to the observed variable's variance only.
+- The variance reduction is $\sigma_{12}^2 / \sigma_2^2$: a measurement helps in proportion to its squared covariance with what we want, and less when it is noisy.
+- The conditional variance never depends on the observed value; only the mean does.
+:::
+
+::: {.callout-tip collapse="true" .clarification title="Question: Which equations does this problem use, and how does it map onto them?"}
+**Key equations.**
+
+$$
+\begin{gathered}
+\mathbb{E}[X_1 \mid X_2 = x_2] = \mu_1 + \frac{\sigma_{12}}{\sigma_2^2}(x_2 - \mu_2), \\
+\mathrm{Var}(X_1 \mid X_2) = \sigma_1^2 - \frac{\sigma_{12}^2}{\sigma_2^2}.
+\end{gathered}
+$$
+
+**Variables.**
+
+- $X_1 = f(b)$: the value we want to learn, with $\sigma_1^2 = 2$ and $\mu_1 = 0$.
+- $X_2 = y$: the noisy measurement, with $\sigma_2^2$ equal to the function variance plus the noise variance.
+- $\sigma_{12}$: the covariance between $f(b)$ and the measured function value; the noise contributes nothing to it.
+
+**How the problem maps onto them.**
+
+1. Part 1 computes $\sigma_1^2$, $\sigma_2^2$ and $\sigma_{12}$ with the bracket rule from R4.
+2. Part 2 plugs them and $x_2 = \tfrac32$ into both equations.
+3. Part 3 changes only $\sigma_{12}$ and compares the variance term.
+4. Part 4 changes only $\sigma_2^2$, dropping the noise.
+:::
+
+## Problem 8: True or false on dependence {#prb-xp-8}
+
+For each statement, say true or false. For a false statement, give a counterexample; for a true one, give a one-line reason. Assume all means and variances are finite.
+
+1. If $\mathrm{Cov}(X, Y) = 0$, then $X$ and $Y$ are independent.
+2. $\mathrm{Var}(X + Y) = \mathrm{Var}(X) + \mathrm{Var}(Y)$ for any $X$ and $Y$.
+3. $\mathbb{E}[XY] = \mathbb{E}[X]\,\mathbb{E}[Y]$ for any $X$ and $Y$.
+4. If $X_1$ and $X_2$ are independent given $Z$, then $X_1$ and $X_2$ are independent.
+5. If $X$ and $Y$ are jointly Gaussian and $\mathrm{Cov}(X, Y) = 0$, then $X$ and $Y$ are independent.
+
+*Prepares for:* [sld02-q3](exam-prep.qmd#sld02-q3), [sld02-q4](exam-prep.qmd#sld02-q4), [sld03-q3](exam-prep.qmd#sld03-q3).
+
+::: {.callout-tip collapse="true" .practice-answer title="Worked solution"}
+This uses [R1](#sec-xp-r1), [R4](#sec-xp-r4), [R5](#sec-xp-r5) and [R6](#sec-xp-r6). The habit to build: for each claim, try the simplest dependent example first, usually $Y = X$ or $Y = X^2$.
+
+**Statement 1. False.** Let $X$ be $-1, 0, 1$ with probability $\tfrac13$ each, and $Y = X^2$. Then $\mathbb{E}[X] = 0$ and $\mathbb{E}[XY] = \mathbb{E}[X^3] = 0$, so the covariance is 0. But $Y$ is a function of $X$: $p(Y = 0 \mid X = 0) = 1$, while $p(Y = 0) = \tfrac13$. Covariance only detects **linear** association.
+
+**Statement 2. False.** Take $Y = X$ with $\mathrm{Var}(X) > 0$. Then $\mathrm{Var}(2X) = 4\,\mathrm{Var}(X)$, not $2\,\mathrm{Var}(X)$. The missing piece is $2\,\mathrm{Cov}(X, Y)$.
+
+**Statement 3. False.** Take $X \sim \text{Bernoulli}(\tfrac12)$ and $Y = X$. Then $\mathbb{E}[XY] = \mathbb{E}[X^2] = \tfrac12$, but $\mathbb{E}[X]\,\mathbb{E}[Y] = \tfrac14$. The product rule for expectations needs independence (or at least zero covariance, since the gap is exactly $\mathrm{Cov}(X, Y)$).
+
+**Statement 4. False.** Problem 3 is a counterexample: $X_1 = Z + \epsilon_1$ and $X_2 = Z + \epsilon_2$ are independent given $Z$ but have covariance 4. A common cause makes its effects dependent until the cause is known.
+
+**Statement 5. True.** A jointly Gaussian density depends on the vector only through its mean and covariance. With zero covariance the covariance matrix is diagonal, and the density factorizes into a product of two univariate Gaussians, which is the definition of independence. The word "jointly" matters: two variables that are each Gaussian on their own need not be jointly Gaussian.
+
+**Answer.** False, false, false, false, true.
+
+**Key takeaways.**
+
+- Independence implies zero covariance and factorized expectations; none of the converses hold in general.
+- Linearity of expectation is the only "always true" rule in this list of operations; the variance and product rules need zero covariance.
+- Jointly Gaussian is the one setting where uncorrelated and independent mean the same thing, which is why Gaussian graphical models can read independence off the covariance and precision matrices.
+:::
+
+::: {.callout-tip collapse="true" .clarification title="Question: Which equations does this problem use, and how does it map onto them?"}
+**Key equations.** This problem tests definitions rather than formulas:
+
+$$
+\mathrm{Cov}(X, Y) = \mathbb{E}[XY] - \mathbb{E}[X]\,\mathbb{E}[Y], \qquad X \perp Y \iff p(x, y) = p(x)\,p(y).
+$$
+
+**Variables.**
+
+- $X, Y$: generic random variables; the counterexamples pick them so that one is a function of the other.
+- $Z$: a shared hidden cause in statement 4.
+
+**How the problem maps onto them.**
+
+1. Statement 1 exhibits zero covariance where the factorization test fails in one cell.
+2. Statements 2 and 3 use $Y = X$, which makes the covariance equal to $\mathrm{Var}(X)$ and so nonzero.
+3. Statement 4 points to the covariance computed in Problem 3.
+4. Statement 5 uses that a diagonal covariance makes the Gaussian density a product.
+:::

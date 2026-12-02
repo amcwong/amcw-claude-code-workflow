@@ -1373,6 +1373,262 @@ A teaching example, counting the cost of one image with the settings of @sec-w10
 - No generative family is fast, realistic and diverse all at once. Diffusion models buy quality and diversity with slow, step-by-step sampling.
 :::
 
+## Code walk-through: the diffusion notebook {#sec-w10-code}
+
+The tutorial trains a small diffusion model with the notebook `STA414_Diffusers(1).ipynb`, a slight modification of [Hugging Face](https://en.wikipedia.org/wiki/Hugging_Face)'s introduction to its **Diffusers** library. It trains an unconditional diffusion model (no label or caption) on 1,000 photographs of butterflies at $32\times32$ pixels, then generates new butterflies from noise. This part goes through it cell by cell and connects each line to the training and sampling algorithms of @sec-w10-sample. The excerpts trim comments and display code; otherwise they match the notebook.
+
+**The notebook's conventions.** Three differences from these notes:
+
+- **Steps are counted from 0.** Diffusers numbers the steps $0, 1, \dots, 999$; the lecture numbers them $t = 1,\dots,1000$. Diffusers' step $k$ is the lecture's $t = k + 1$. So `alphas_cumprod[k]` is $\bar\alpha_{k+1}$, and `alphas_cumprod[999]` is $\bar\alpha_{1000}$.
+- **A typo in the formula.** The notebook defines $\bar\alpha_t = \prod_{i=1}^T\alpha_i$. The upper limit should be $t$, not $T$: $\bar\alpha_t = \prod_{i=1}^t\alpha_i$, as in @sec-w10-marginal. With $T$ the product would be the same number for every step.
+- **The network.** The notebook calls it `model`; `model(x_t, t)` is the lecture's noise predictor $\epsilon_\theta(x_t, t)$, and `noise` is the true noise $\epsilon$.
+
+### The data {#sec-w10-code-data}
+
+```python
+dataset = load_dataset("huggan/smithsonian_butterflies_subset", split="train")
+image_size = 32
+batch_size = 64
+
+preprocess = transforms.Compose([
+    transforms.Resize((image_size, image_size)),
+    transforms.RandomHorizontalFlip(),
+    transforms.ToTensor(),
+    transforms.Normalize([0.5], [0.5]),
+])
+train_dataloader = torch.utils.data.DataLoader(dataset, batch_size=batch_size, shuffle=True)
+```
+
+`load_dataset` downloads 1,000 butterfly photographs from the Hugging Face Hub, an online collection of data sets and models. Each image goes through four steps whenever it is loaded:
+
+- **`Resize`** shrinks it to $32\times32$ pixels, small enough to train in minutes.
+- **`RandomHorizontalFlip`** mirrors it left to right with probability 1/2. A mirrored butterfly is still a plausible butterfly, so this is a cheap way to show the network more variety. It is a form of **[data augmentation](https://en.wikipedia.org/wiki/Data_augmentation)**: creating extra training examples by transforming the ones we have in ways that keep them realistic.
+- **`ToTensor`** converts it to a tensor of shape $3\times32\times32$ (red, green and blue channels) with values in $[0, 1]$.
+- **`Normalize([0.5], [0.5])`** computes $(x - 0.5)/0.5$, mapping the values to $[-1, 1]$.
+
+So each image is a vector $x_0\in\mathbb R^d$ with $d = 3\cdot32\cdot32 = 3{,}072$ numbers in $[-1, 1]$. The range is chosen so the pixels are centred at 0 on roughly the scale of the standard Gaussian noise that the forward process mixes in; the schedule's guarantee that $x_T\approx\mathcal N(0, I)$ (@sec-w10-marginal) assumes data of about that size. The sampler also uses this range (@sec-w10-code-sample). The helper `show_images` maps values back with $x\cdot0.5 + 0.5$ before displaying them.
+
+`DataLoader` serves shuffled mini-batches of 64. Printing one batch's shape gives `torch.Size([8, 3, 32, 32])` after keeping the first 8 for display: 8 images, 3 channels, $32\times32$ pixels.
+
+![**Figure 4.** Eight training images from the butterfly data set, at the $32\times32$ resolution the model sees (enlarged for display).](figures/week10/butterfly-batch.png){fig-alt="A row of eight small, pixelated photographs of butterflies with different wing colours: orange and white, brown, pale yellow, bright blue, tan, cream, black and yellow, and brown, each on a light background."}
+
+### The noise schedule {#sec-w10-code-schedule}
+
+```python
+from diffusers import DDPMScheduler
+noise_scheduler = DDPMScheduler(num_train_timesteps=1000)
+plt.plot(noise_scheduler.alphas_cumprod.cpu() ** 0.5, label=r"${\sqrt{\bar{\alpha}_t}}$")
+plt.plot((1 - noise_scheduler.alphas_cumprod.cpu()) ** 0.5, label=r"$\sqrt{(1 - \bar{\alpha}_t)}$")
+```
+
+In Diffusers, a **scheduler** object holds the noise schedule and does all the schedule arithmetic: adding noise for training and taking reverse steps for sampling. `DDPMScheduler` ("Denoising Diffusion Probabilistic Models", the Ho et al. (2020) paper this chapter follows) with default settings uses exactly the lecture's schedule from @sec-w10-design: $T = 1000$ and $\beta_t$ rising linearly from $10^{-4}$ to $0.02$. It precomputes the arrays `betas` ($\beta_t$), `alphas` ($\alpha_t = 1 - \beta_t$) and `alphas_cumprod` ($\bar\alpha_t$, a cumulative product). The plotting cell draws the two weights of $x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$ against the step: the same curves as Figure 2. They cross near Diffusers' step 258, where both weights equal $\sqrt{0.5}\approx0.71$.
+
+The next cell prints `noise_scheduler.alphas_cumprod[-1]` (index $-1$ means the last entry), `tensor(4.0358e-05)`. That is $\bar\alpha_{1000}\approx4\times10^{-5}$, the value quoted in @sec-w10-design: at the end of the chain the image keeps weight $\sqrt{\bar\alpha_{1000}}\approx0.006$.
+
+The notebook suggests two alternative schedules to try:
+
+- **Too little noise**: $\beta$ from $0.001$ to $0.004$. Then $\bar\alpha_{1000}\approx0.08$ and the image keeps weight $\approx0.29$ at the end. The chain never reaches pure noise, so starting generation from $\mathcal N(0, I)$ would start from the wrong distribution.
+- **The cosine schedule**, `beta_schedule='squaredcos_cap_v2'`, which the notebook's training cell switches to (@sec-w10-code-train).
+
+### Adding noise in one jump {#sec-w10-code-addnoise}
+
+```python
+timesteps = torch.linspace(0, 999, 8).long().to(device)
+noise = torch.randn_like(xb)
+noisy_xb = noise_scheduler.add_noise(xb, noise, timesteps)
+```
+
+- `torch.linspace(0, 999, 8).long()` gives eight evenly spaced Diffusers steps, rounded down to integers: $0, 142, 285, 428, 570, 713, 856, 999$. Image $i$ of the batch is noised to step $i$.
+- `torch.randn_like(xb)` draws $\epsilon\sim\mathcal N(0, I)$ with the same shape as the batch, one independent standard Gaussian per pixel.
+- `add_noise` computes, for each image with its own step, $\sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$. This is the boxed one-jump formula of @sec-w10-marginal, with no loop over steps.
+
+The image weights at these eight steps are $\sqrt{\bar\alpha_t}\approx1.00,\ 0.90,\ 0.66,\ 0.39,\ 0.19,\ 0.08,\ 0.02,\ 0.006$.
+
+![**Figure 5.** The eight images of Figure 4, each noised to a different step: Diffusers steps $0, 142, 285, \dots, 999$ from left to right.](figures/week10/noised-batch.png){fig-alt="A row of eight small images. The first is a clear butterfly, the second a butterfly with visible speckle, and the remaining six are increasingly pure multicoloured static with no visible butterfly."}
+
+The second cell repeats this with one image copied eight times and the **same** noise tensor:
+
+```python
+xc = torch.reshape(xb[0].repeat(8, 1, 1), (8, 3, 32, 32))
+noisy_xc = noise_scheduler.add_noise(xc, noise, timesteps)
+```
+
+`xb[0].repeat(8, 1, 1)` stacks eight copies of the first image's three channels (24 channels in all), and the reshape regroups them as 8 images of 3 channels. Now the only difference between panels is the step, so Figure 6 is one image's forward chain.
+
+![**Figure 6.** One training image noised to the same eight steps. By Diffusers step 285 (third panel, image weight 0.66) the butterfly is barely visible; by step 428 (weight 0.39) it is gone to the eye.](figures/week10/noised-one-image.png){fig-alt="A row of eight versions of the same orange and white butterfly. The first is clean, the second speckled, the third mostly static with a faint outline, and the last five are multicoloured static."}
+
+To the eye, the butterfly is nearly gone by step 285, with more than 700 steps still to go: under this schedule most of the chain is spent on images that look like pure static. This is one motivation for the cosine schedule below.
+
+### The network {#sec-w10-code-model}
+
+```python
+from diffusers import UNet2DModel
+model = UNet2DModel(
+    sample_size=image_size,
+    in_channels=3,
+    out_channels=3,
+    layers_per_block=2,
+    block_out_channels=(64, 128, 128, 256),
+    down_block_types=("DownBlock2D", "DownBlock2D", "AttnDownBlock2D", "AttnDownBlock2D"),
+    up_block_types=("AttnUpBlock2D", "AttnUpBlock2D", "UpBlock2D", "UpBlock2D"),
+)
+```
+
+This is the U-Net of @sec-w10-design, built by one library call. Its settings:
+
+- **`in_channels=3`, `out_channels=3`**: an RGB image in, a tensor of the same shape out. The output is the noise guess $\epsilon_\theta(x_t, t)$, which must have the same shape as $\epsilon$.
+- **Four blocks on the way down**, each made of `layers_per_block=2` residual layers. Every block except the last halves the height and width, so the resolutions are $32$, $16$, $8$ and $4$. `block_out_channels` gives the number of channels (feature maps) at each resolution: $64, 128, 128, 256$. More channels mean more parameters.
+- **Attention only at low resolution.** The last two down blocks (and the first two up blocks) add self-attention, at $8\times8$ and $4\times4$. Self-attention compares every position with every other position, so its cost grows with the square of the number of positions; at low resolution that is affordable.
+- **Four blocks on the way up**, mirroring the way down and restoring $32\times32$. **Skip connections** pass each down block's features directly to the matching up block, so fine detail does not have to squeeze through the $4\times4$ bottleneck.
+- **The step number.** The call is `model(noisy_images, timesteps)`. Inside, each step number is converted to a vector of sines and cosines at different frequencies (a sinusoidal embedding) and fed to every residual block. That is how a single network can remove the right amount of noise at every step (@sec-w10-design).
+
+A test call on the noisy batch, before any training, returns `torch.Size([8, 3, 32, 32])`: one noise guess per image, the same shape as the input. (The output object's `.sample` field holds the tensor.)
+
+### Training {#sec-w10-code-train}
+
+```python
+noise_scheduler = DDPMScheduler(num_train_timesteps=1000, beta_schedule="squaredcos_cap_v2")
+optimizer = torch.optim.AdamW(model.parameters(), lr=4e-4)
+losses = []
+
+for epoch in range(30):
+    for step, batch in enumerate(train_dataloader):
+        clean_images = batch["images"].to(device)
+        noise = torch.randn(clean_images.shape).to(clean_images.device)
+        bs = clean_images.shape[0]
+        timesteps = torch.randint(0, noise_scheduler.num_train_timesteps, (bs,), device=clean_images.device).long()
+        noisy_images = noise_scheduler.add_noise(clean_images, noise, timesteps)
+        noise_pred = model(noisy_images, timesteps, return_dict=False)[0]
+        loss = F.mse_loss(noise_pred, noise)
+        loss.backward(loss)
+        losses.append(loss.item())
+        optimizer.step()
+        optimizer.zero_grad()
+```
+
+The inner loop is the lecture's training algorithm (@sec-w10-sample), run on a mini-batch of 64 images at once:
+
+| Code | Training algorithm |
+|---|---|
+| `clean_images = batch["images"]` | 1. pick training images $x_0\sim q(x_0)$ |
+| `torch.randint(0, 1000, (bs,))` | 2. pick a step $t$ uniformly, **one per image**, numbered from 0 |
+| `noise = torch.randn(...)` | 3. draw $\epsilon\sim\mathcal N(0, I)$ |
+| `add_noise(clean_images, noise, timesteps)` | $x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$ |
+| `model(noisy_images, timesteps)` | $\epsilon_\theta(x_t, t)$ |
+| `F.mse_loss(noise_pred, noise)` | $\lVert\epsilon - \epsilon_\theta(x_t, t)\rVert^2$, averaged |
+| `backward`, `optimizer.step()` | 4. one gradient step |
+
+**The loss.** `F.mse_loss` averages the squared error over all $64\times3{,}072$ numbers in the batch. So it is the simplified loss $L^{\text{simple}}$ of @sec-w10-eps averaged over the batch and divided by $d = 3{,}072$, an error **per pixel**. A network that always guessed $\epsilon_\theta = 0$ would score $\mathbb E[\epsilon^2] = 1$; the loss curve (Figure 7) starts just above 1, as an untrained network should.
+
+**A different schedule for training.** The first line replaces the scheduler with the **cosine schedule** of Nichol and Dhariwal (2021), one of the "fancier schedules" mentioned in @sec-w10-design. Instead of choosing $\beta_t$, it chooses $\bar\alpha_t$ directly as a squared cosine curve, $\bar\alpha_t\propto\cos^2\Big(\dfrac{t/T + 0.008}{1.008}\cdot\dfrac\pi2\Big)$, and sets $\beta_t = 1 - \bar\alpha_t/\bar\alpha_{t-1}$, capped at $0.999$. The image fades much more evenly:
+
+| Diffusers step | $0$ | $142$ | $285$ | $428$ | $570$ | $713$ | $856$ | $999$ |
+|---|---|---|---|---|---|---|---|---|
+| image weight, linear schedule | $1.00$ | $0.90$ | $0.66$ | $0.39$ | $0.19$ | $0.08$ | $0.02$ | $0.006$ |
+| image weight, cosine schedule | $1.00$ | $0.97$ | $0.90$ | $0.78$ | $0.62$ | $0.43$ | $0.22$ | $0.00$ |
+
+Under the linear schedule, half the image's variance is gone by step 258 and the last few hundred steps are essentially pure noise; under the cosine schedule the halfway point is near step 495. For small images, where a little noise already hides the content (Figure 6), this spreads the network's training effort more usefully across the steps. Figures 5 and 6 used the linear schedule; the trained model and the sampler below use the cosine one.
+
+**The optimizer.** AdamW is the Adam optimizer (a variant of stochastic gradient descent with a step size adapted to each parameter) with **weight decay**, a small pull of every weight toward zero, applied separately from the gradient. The base step size is $4\times10^{-4}$.
+
+**A quirk: `loss.backward(loss)`.** The usual call is `loss.backward()`. The argument of `backward` is a number that multiplies the gradient, so passing `loss` itself multiplies each step's gradient by the current loss value, about $0.07$ to $1$ here. Adam rescales each parameter's step by a running estimate of its gradient's size, so a multiplier that changes slowly largely cancels, and training still works. The effect is mainly that batches with larger loss get relatively larger steps. Writing `loss.backward()` gives the plain gradient of the loss.
+
+**The numbers.** 1,000 images in batches of 64 give 16 batches per epoch (15 full ones and one of 40), so 30 epochs are 480 gradient steps, the horizontal axis of Figure 7. Every 5 epochs the cell prints the average loss over the last epoch's 16 batches:
+
+```
+Epoch:5, loss: 0.1431522686034441
+Epoch:10, loss: 0.11015346832573414
+Epoch:15, loss: 0.09554987028241158
+Epoch:20, loss: 0.08297585602849722
+Epoch:25, loss: 0.07854658528231084
+Epoch:30, loss: 0.07450381154194474
+```
+
+![**Figure 7.** The training loss at each of the 480 gradient steps (left), and its natural logarithm (right). The loss drops from about 1.07 to below 0.2 within the first few dozen steps, then keeps falling slowly to about 0.07.](figures/week10/training-loss.png){fig-alt="Two line plots against step number, 0 to 480. Left: the loss falls sharply from about 1.07 to about 0.2 within about 20 steps, then declines slowly and noisily to about 0.07. Right: the log of the loss falls from about 0 to about minus 1.6 quickly, then drifts down noisily to about minus 2.6."}
+
+A final loss of $0.0745$ means the noise guess is off by a squared error of about 7% of the noise's own variance, per pixel. That is an average over steps of very different difficulty. At a large step, $x_t$ is almost pure noise, so "the noise in $x_t$" is nearly $x_t$ itself and easy to name. At a small step, the noise is a faint speckle on top of a detailed image, and separating the two is hard. The curve is jagged because each point is one batch with its own random steps and noise. The notebook warns that training takes nearly 10 minutes on a GPU.
+
+### Generating images {#sec-w10-code-sample}
+
+```python
+sample = torch.randn(8, 3, 32, 32).to(device)
+all_samples = torch.randn(8, 8, 3, 32, 32).to(device)
+time_idx = set([0, 100, 200, 350, 500, 650, 800, 999])
+j = 0
+
+for i, t in enumerate(noise_scheduler.timesteps):
+    with torch.no_grad():
+        residual = model(sample, t).sample
+    sample = noise_scheduler.step(residual, t, sample).prev_sample
+    if i in time_idx:
+        all_samples[j, :] = sample.clone()
+        j += 1
+```
+
+This is the lecture's sampling algorithm:
+
+- **`sample = torch.randn(8, 3, 32, 32)`**: start eight chains at $x_T\sim\mathcal N(0, I)$.
+- **`noise_scheduler.timesteps`** runs $999, 998, \dots, 0$, from most to least noisy; `i` counts the iterations $0, 1, \dots, 999$.
+- **`residual = model(sample, t).sample`**: the noise guess $\epsilon_\theta(x_t, t)$. `torch.no_grad()` skips gradient bookkeeping, since nothing is trained here.
+- **`noise_scheduler.step(...).prev_sample`**: one reverse step, from $x_t$ to $x_{t-1}$.
+- **The snapshot lines** save a copy of all eight images after iterations $0, 100, 200, 350, 500, 650, 800$ and $999$ (these are values of `i`, not step numbers). `all_samples` starts as random numbers, but all eight of its slots are overwritten.
+
+**What `step` computes.** Reading the Diffusers source, one call does four things for the default settings:
+
+1. **Estimate the clean image** from the noise guess, by solving the one-jump formula for $x_0$ as in @sec-w10-eps:
+$$\hat x_0 = \frac{x_t - \sqrt{1-\bar\alpha_t}\,\epsilon_\theta(x_t, t)}{\sqrt{\bar\alpha_t}}.$$
+2. **Clip** $\hat x_0$ to $[-1, 1]$, the range of the training images. This is not part of the lecture's algorithm.
+3. **Compute the mean** as the posterior mean $\tilde\mu(x_t, \hat x_0)$ of @sec-w10-posterior, with $\hat x_0$ in place of the unknown $x_0$:
+$$\text{mean} = \frac{\sqrt{\alpha_t}\,(1-\bar\alpha_{t-1})}{1-\bar\alpha_t}\,x_t + \frac{\sqrt{\bar\alpha_{t-1}}\,\beta_t}{1-\bar\alpha_t}\,\hat x_0.$$
+4. **Add fresh noise** $\sigma_tz$ with $\sigma_t^2 = \tilde\beta_t$, except at the last step (Diffusers' step 0, the lecture's $t = 1$), where nothing is added.
+
+Without the clipping in step 2, steps 1 and 3 together give exactly the lecture's $\mu_\theta(x_t, t)$: substituting $\hat x_0$ into $\tilde\mu$ is the algebra of @sec-w10-eps run in reverse. So the sampler differs from the slide's algorithm in two details only. It clips the clean-image estimate, which keeps early, very noisy steps from producing out-of-range estimates. And it uses the reverse variance $\sigma_t^2 = \tilde\beta_t$ (Diffusers calls this `fixed_small`) instead of the lecture's $\sigma_t^2 = \beta_t$. Ho et al. (2020) report that these two choices of $\sigma_t^2$ give similar results; at most steps $\tilde\beta_t$ and $\beta_t$ are nearly equal anyway.
+
+![**Figure 8.** Eight butterflies generated from pure noise by the trained model.](figures/week10/generated-samples.png){fig-alt="A row of eight small, blurry images. Each shows a symmetric winged shape on a light background, in browns, blues, whites, reds and yellows. They look like butterflies but with smeared, blotchy wing patterns."}
+
+The results have the overall structure of the training images: a symmetric pair of wings on a pale background, in plausible colours. The details are blotchy. That is expected from a small network trained for 480 steps on 1,000 images; none of the eight is a copy of a training image.
+
+```python
+show_images(all_samples[:, 3])
+```
+
+![**Figure 9.** One chain (the fourth of the eight) at the eight saved snapshots, after iterations $0, 100, 200, 350, 500, 650, 800, 999$ from left to right. The image emerges from the noise in the second half of the chain.](figures/week10/sampling-trajectory.png){fig-alt="A row of eight images of the same sample. The first four are multicoloured static. The fifth shows a faint dark shape, the sixth a recognizable butterfly outline in noise, the seventh a clearer butterfly with little noise, and the last a clean brown and white butterfly."}
+
+`all_samples[:, 3]` takes the fourth image from every snapshot, so the row shows one chain walking backward from noise. Under the cosine schedule, the image weights of the eight snapshots are about $0.00, 0.16, 0.31, 0.52, 0.70, 0.85, 0.95$ and $1$. The first four panels still look like static, as in Figure 6, and the butterfly appears over the last few hundred steps. Generating these eight images took 1,000 network calls, one per step, while each training update took one call: the cost asymmetry of @sec-w10-sample.
+
+**Running the notebook today.** The first cell installs the libraries with `%pip install -qq -U diffusers datasets`. Two warnings in the outputs are harmless. One says no `HF_TOKEN` secret is set; the data set is public, so no login is needed. The other says that reading `num_train_timesteps` directly from the scheduler is deprecated, and `noise_scheduler.config.num_train_timesteps` is the current spelling. A GPU is needed to train in reasonable time.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: The diffusion notebook"}
+What the symbols and variables stand for:
+
+- `clean_images`, `xb`: training images $x_0$, with pixel values in $[-1, 1]$.
+- `noise`: the true noise $\epsilon\sim\mathcal N(0, I)$. `noise_pred`, `residual`: the network's guess $\epsilon_\theta(x_t, t)$.
+- `timesteps`, `t`: Diffusers' step $k\in\{0,\dots,999\}$, the lecture's $t = k + 1$.
+- `alphas_cumprod[k]`: $\bar\alpha_{k+1}$.
+- `model`: the U-Net $\epsilon_\theta$. `noise_scheduler`: the schedule, `add_noise`, and `step`.
+
+Taking the code's formulas apart:
+
+- `add_noise(x0, noise, t)`: $\sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$, the one-jump formula.
+- `F.mse_loss(noise_pred, noise)`: the squared noise error averaged over images and pixels, $L^{\text{simple}}$ per pixel.
+- `step`: estimate $\hat x_0$ from the noise guess, clip it to $[-1, 1]$, form the posterior mean $\tilde\mu(x_t, \hat x_0)$, and add noise of variance $\tilde\beta_t$ unless it is the last step.
+
+A teaching example with invented numbers: one pixel at a step with $\bar\alpha_t = 0.25$, so the weights are $\sqrt{\bar\alpha_t} = 0.5$ and $\sqrt{1-\bar\alpha_t} = \sqrt{0.75}\approx0.866$.
+
+- **Noising.** Take $x_0 = 0.4$ and draw $\epsilon = -1$. Then $x_t = 0.5\cdot0.4 + 0.866\cdot(-1) = 0.2 - 0.866 = -0.666$.
+- **Loss.** If the network guesses $\epsilon_\theta = -0.8$, this pixel contributes $(-0.8 - (-1))^2 = 0.04$ to the average.
+- **Clean-image estimate.** $\hat x_0 = (-0.666 - 0.866\cdot(-0.8))/0.5 = (-0.666 + 0.693)/0.5\approx0.054$. The true value was $0.4$: at this noise level a small error in the noise guess becomes a larger error in $\hat x_0$, because we divide by $\sqrt{\bar\alpha_t} = 0.5$.
+- **Clipping.** If instead the network guessed $\epsilon_\theta = 0.5$, then $\hat x_0 = (-0.666 - 0.433)/0.5\approx-2.20$, outside $[-1, 1]$, and `step` would clip it to $-1$ before forming the mean.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- Each line of the training loop is a line of the lecture's training algorithm: noise a batch of real images to random steps in one jump, ask the U-Net to name the noise, and minimize the mean squared error.
+- The sampler is the lecture's reverse chain written through the clean-image estimate: estimate $x_0$ from the noise guess, take the posterior mean toward it, add a little fresh noise, and repeat 1,000 times.
+- The practical details live in the library: the steps are numbered from 0, the cosine schedule replaces the linear one, the clean-image estimate is clipped, and the reverse variance is $\tilde\beta_t$.
+:::
+
 ## Summary {#sec-summary10}
 
 ::: {.callout-note}

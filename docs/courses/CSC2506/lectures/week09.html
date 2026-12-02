@@ -26,6 +26,41 @@ ul.task-list li input[type="checkbox"] {
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
 }
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
 </style>
 
 
@@ -271,6 +306,16 @@ window.Quarto = {
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../lectures/exam-prep.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exam prep: CSC2506 practice set</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/exam-prep-practice.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exam prep practice: a statistics refresher</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../glossary.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Glossary</span></a>
   </div>
 </li>
@@ -304,6 +349,12 @@ window.Quarto = {
   <li><a href="#sec-w9-gpr" id="toc-sec-w9-gpr" class="nav-link" data-scroll-target="#sec-w9-gpr">Gaussian process regression</a></li>
   <li><a href="#sec-w9-gpc" id="toc-sec-w9-gpc" class="nav-link" data-scroll-target="#sec-w9-gpc">Gaussian process classification</a></li>
   <li><a href="#sec-w9-hyper" id="toc-sec-w9-hyper" class="nav-link" data-scroll-target="#sec-w9-hyper">Learning the hyperparameters</a></li>
+  <li><a href="#sec-w9-code" id="toc-sec-w9-code" class="nav-link" data-scroll-target="#sec-w9-code">Code walk-through: the Gaussian process notebook</a>
+  <ul class="collapse">
+  <li><a href="#sec-w9-code-one" id="toc-sec-w9-code-one" class="nav-link" data-scroll-target="#sec-w9-code-one">One observation, by hand and by code</a></li>
+  <li><a href="#sec-w9-code-gallery" id="toc-sec-w9-code-gallery" class="nav-link" data-scroll-target="#sec-w9-code-gallery">How the kernel shapes the prediction</a></li>
+  <li><a href="#sec-w9-code-noise" id="toc-sec-w9-code-noise" class="nav-link" data-scroll-target="#sec-w9-code-noise">Exact and noisy targets</a></li>
+  </ul></li>
   <li><a href="#sec-summary9" id="toc-sec-summary9" class="nav-link" data-scroll-target="#sec-summary9">Summary</a></li>
   <li><a href="#quick-self-check" id="toc-quick-self-check" class="nav-link" data-scroll-target="#quick-self-check">Quick self-check</a></li>
   <li><a href="#sec-overview9" id="toc-sec-overview9" class="nav-link" data-scroll-target="#sec-overview9">High-level overview</a></li>
@@ -1945,6 +1996,328 @@ Note
 </ul>
 </div>
 </div>
+</section>
+<section id="sec-w9-code" class="level2">
+<h2 class="anchored" data-anchor-id="sec-w9-code">Code walk-through: the Gaussian process notebook</h2>
+<p>The tutorial demonstrates GP regression with the notebook <code>week11_gaussian_processes2.ipynb</code> (the course numbers this lecture as week 11; these notes call it Week 9). It uses the GP tools of <strong><a href="https://en.wikipedia.org/wiki/Scikit-learn">scikit-learn</a></strong>, a standard Python machine-learning library, mainly the class <code>GaussianProcessRegressor</code>. This part goes through the notebook cell by cell and connects each line to <a href="#sec-w9-gp" class="quarto-xref"><span>Gaussian processes</span></a> through <a href="#sec-w9-hyper" class="quarto-xref"><span>Learning the hyperparameters</span></a>. The excerpts trim plotting and printing lines; otherwise they match the notebook.</p>
+<p><strong>The notebook’s notation.</strong> The notebook writes the GP in its own letters, close to scikit-learn’s documentation. Everything below is translated into the lecture’s notation where the two differ:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Lecture (these notes)</th>
+<th>Notebook</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>function value at <span class="math inline">x</span></td>
+<td><span class="math inline">\hat y(x)</span></td>
+<td><span class="math inline">f(x)</span></td>
+</tr>
+<tr class="even">
+<td>new input</td>
+<td><span class="math inline">x^{(N+1)}</span></td>
+<td><span class="math inline">x_*</span></td>
+</tr>
+<tr class="odd">
+<td>covariance of the observed targets</td>
+<td><span class="math inline">C = K + \sigma^2I</span></td>
+<td><span class="math inline">A = K + \sigma^2I</span></td>
+</tr>
+<tr class="even">
+<td>covariances between old targets and the new point</td>
+<td><span class="math inline">\mathbf k</span></td>
+<td><span class="math inline">\mathbf c(x_*)</span></td>
+</tr>
+<tr class="odd">
+<td>prior variance scale of the kernel</td>
+<td><span class="math inline">\frac1\alpha</span></td>
+<td><span class="math inline">a^2</span> (printed <code>a**2</code>)</td>
+</tr>
+<tr class="even">
+<td>Gaussian (RBF) kernel</td>
+<td><span class="math inline">\exp\big(-\lVert x-x'\rVert^2/\ell\big)</span></td>
+<td><span class="math inline">\exp\big(-d^2/(2\ell^2)\big)</span>, <span class="math inline">d = \lvert x-x'\rvert</span></td>
+</tr>
+<tr class="odd">
+<td>re-weighted targets</td>
+<td><span class="math inline">C^{-1}y_N</span></td>
+<td><span class="math inline">\mathbf w</span> (stored as <code>alpha_</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>Two of these need care.</p>
+<ul>
+<li><strong>The length-scale is defined differently.</strong> The slides put <span class="math inline">\ell</span> alone in the denominator of the Gaussian kernel (<a href="#sec-w9-kernel" class="quarto-xref"><span>Choosing a kernel</span></a>); scikit-learn uses <span class="math inline">2\ell^2</span>. A scikit-learn length scale <span class="math inline">\ell_{\text{sk}}</span> is the lecture’s <span class="math inline">\ell = 2\ell_{\text{sk}}^2</span>. For example, <span class="math inline">\ell_{\text{sk}} = 1</span> is the lecture’s <span class="math inline">\ell = 2</span>.</li>
+<li><strong>The word “alpha” means four different things.</strong> The lecture’s <span class="math inline">\alpha</span> is a prior precision, so <span class="math inline">\frac1\alpha</span> is the prior variance. In scikit-learn, <code>GaussianProcessRegressor(alpha=...)</code> is the <strong>noise variance</strong> <span class="math inline">\sigma^2</span>; <code>RationalQuadratic(alpha=...)</code> is a shape parameter of that kernel; and the fitted attribute <code>gp.alpha_</code> is the vector <span class="math inline">C^{-1}y_N</span>. None of the code’s alphas is the lecture’s <span class="math inline">\alpha</span>.</li>
+</ul>
+<p><strong>Function value or new target.</strong> The lecture predicts a new <strong>target</strong> <span class="math inline">y^{(N+1)}</span>, which includes observation noise, so its predictive variance <span class="math inline">c - \mathbf k^\top C^{-1}\mathbf k</span> contains <span class="math inline">\sigma^2</span> through <span class="math inline">c</span>. The notebook mostly predicts the <strong>function value</strong> <span class="math inline">f(x_*)</span>, without noise:</p>
+<p><span class="math display">\mu(x_*) = \mathbf c(x_*)^\top A^{-1}y,\qquad s_f^2(x_*) = k(x_*, x_*) - \mathbf c(x_*)^\top A^{-1}\mathbf c(x_*).</span></p>
+<p>The mean is the same as the lecture’s. The variance is the lecture’s minus <span class="math inline">\sigma^2</span>, because <span class="math inline">c = k(x_*, x_*) + \sigma^2</span>. The notebook’s last section adds <span class="math inline">\sigma^2</span> back to predict a new target (<a href="#sec-w9-code-noise" class="quarto-xref"><span>Exact and noisy targets</span></a>). (The notebook also allows a prior mean function <span class="math inline">m(x)</span>; scikit-learn’s default is <span class="math inline">m = 0</span>, as in the lecture.)</p>
+<section id="sec-w9-code-one" class="level3">
+<h3 class="anchored" data-anchor-id="sec-w9-code-one">One observation, by hand and by code</h3>
+<p>The notebook’s worked example has one observation, <span class="math inline">y_1 = 2</span> at <span class="math inline">x_1 = 0</span>, noise standard deviation <span class="math inline">\sigma = 0.5</span>, and the kernel <span class="math inline">k(x,z) = \exp\big(-(x-z)^2/2\big)</span>, which is scikit-learn’s RBF with <span class="math inline">\ell_{\text{sk}} = 1</span>.</p>
+<p>By hand, with the lecture’s formulas: <span class="math inline">C = k(0,0) + \sigma^2 = 1 + 0.25 = 1.25</span>, so <span class="math inline">C^{-1}y_N = 2/1.25 = 1.6</span>. At the new input <span class="math inline">x = 1</span>, <span class="math inline">\mathbf k = k(0, 1) = e^{-1/2}\approx0.607</span>, so</p>
+<p><span class="math display">\mu(1) = e^{-1/2}\cdot1.6\approx0.97,\qquad s_f^2(1) = 1 - \frac{(e^{-1/2})^2}{1.25}\approx0.71.</span></p>
+<p>So <span class="math inline">s_f(1)\approx0.84</span>. The code checks this:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>X_train <span class="op">=</span> np.array([[<span class="fl">0.0</span>]])</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>y_train <span class="op">=</span> np.array([<span class="fl">2.0</span>])</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>X_test <span class="op">=</span> np.array([[<span class="fl">0.0</span>], [<span class="fl">1.0</span>]])</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>gp <span class="op">=</span> GaussianProcessRegressor(kernel<span class="op">=</span>RBF(length_scale<span class="op">=</span><span class="fl">1.0</span>), alpha<span class="op">=</span><span class="fl">0.5</span><span class="op">**</span><span class="dv">2</span>, optimizer<span class="op">=</span><span class="va">None</span>)</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>prior_mean, prior_sd <span class="op">=</span> gp.predict(X_test, return_std<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>gp.fit(X_train, y_train)</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>post_mean, post_sd <span class="op">=</span> gp.predict(X_test, return_std<span class="op">=</span><span class="va">True</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<ul>
+<li><strong>Inputs are 2-dimensional arrays.</strong> <code>np.array([[0.0]])</code> has shape <span class="math inline">1\times1</span>: one row per data point, one column per input feature. scikit-learn always expects that shape, even for 1-dimensional inputs, so <code>X_test</code> is a column of two inputs, <span class="math inline">0</span> and <span class="math inline">1</span>.</li>
+<li><strong><code>alpha=0.5**2</code></strong> passes the noise <strong>variance</strong> <span class="math inline">0.25</span>, not the standard deviation. (The notebook’s comment says “noise level sigma”, but the value passed is <span class="math inline">\sigma^2</span>, which is what scikit-learn expects.)</li>
+<li><strong><code>optimizer=None</code></strong> keeps the kernel fixed. Without it, <code>fit</code> would also tune the length scale (<a href="#sec-w9-code-gallery" class="quarto-xref"><span>How the kernel shapes the prediction</span></a>).</li>
+<li><strong><code>predict</code> before <code>fit</code></strong> has no data to condition on, so it returns the prior: mean 0 and standard deviation <span class="math inline">\sqrt{k(x,x)} = 1</span> at both inputs.</li>
+<li><strong><code>predict(..., return_std=True)</code></strong> after <code>fit</code> returns <span class="math inline">\mu(x_*)</span> and <span class="math inline">s_f(x_*)</span> at each test input.</li>
+</ul>
+<p>The printout:</p>
+<pre><code>    x   prior mean   prior SD   posterior mean   posterior SD
+  0.0         0.00       1.00             1.60           0.45
+  1.0         0.00       1.00             0.97           0.84</code></pre>
+<p>The row for <span class="math inline">x = 1</span> matches the hand calculation. The row for <span class="math inline">x = 0</span>, at the training input itself, is worth a second look. The posterior mean is <span class="math inline">1.6</span>, not the observed <span class="math inline">2</span>: the observation is noisy, so the GP believes <span class="math inline">f(0)</span> is somewhat closer to the prior mean 0 than the data say, by the factor <span class="math inline">k(0,0)/C = 1/1.25 = 0.8</span>. The posterior standard deviation is <span class="math inline">\sqrt{1 - 1/1.25} = \sqrt{0.2}\approx0.45</span>, not 0, for the same reason.</p>
+<p><strong>What <code>fit</code> stores.</strong> Fitting computes <span class="math inline">\mathbf w = C^{-1}y_N</span> once and stores it as <code>gp.alpha_</code> (here the single number <span class="math inline">1.6</span>), so every later prediction of the mean is one dot product, <span class="math inline">\mathbf k^\top\mathbf w</span>. Rather than inverting <span class="math inline">C</span>, it computes and stores the <strong><a href="https://en.wikipedia.org/wiki/Cholesky_decomposition">Cholesky decomposition</a></strong> <span class="math inline">C = LL^\top</span>, with <span class="math inline">L</span> lower triangular. Solving equations with a triangular matrix is fast and numerically stable, and it gives the variance correction too: solving <span class="math inline">L\mathbf v = \mathbf k</span> gives <span class="math inline">\mathbf k^\top C^{-1}\mathbf k = \mathbf v^\top\mathbf v</span>. For a whole grid of test inputs, <code>predict(..., return_cov=True)</code> returns the full posterior covariance between every pair of grid points,</p>
+<p><span class="math display">k_{\text{post}}(x, z) = k(x, z) - \mathbf c(x)^\top A^{-1}\mathbf c(z),</span></p>
+<p>the Schur complement of <a href="#sec-w9-cond" class="quarto-xref"><span>A prerequisite: conditioning a multivariate Gaussian</span></a> applied to many test points at once.</p>
+</section>
+<section id="sec-w9-code-gallery" class="level3">
+<h3 class="anchored" data-anchor-id="sec-w9-code-gallery">How the kernel shapes the prediction</h3>
+<p>The second part keeps one data set fixed and swaps the kernel, to see which functions each kernel considers plausible between the data points.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>gallery_rng <span class="op">=</span> np.random.RandomState(<span class="dv">4</span>)</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>gallery_X <span class="op">=</span> gallery_rng.uniform(<span class="dv">0</span>, <span class="dv">5</span>, size<span class="op">=</span><span class="dv">10</span>).reshape(<span class="op">-</span><span class="dv">1</span>, <span class="dv">1</span>)</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>gallery_y <span class="op">=</span> np.sin((gallery_X[:, <span class="dv">0</span>] <span class="op">-</span> <span class="fl">2.5</span>)<span class="op">**</span><span class="dv">2</span>)</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>gallery_grid <span class="op">=</span> np.linspace(<span class="dv">0</span>, <span class="dv">5</span>, <span class="dv">100</span>).reshape(<span class="op">-</span><span class="dv">1</span>, <span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Ten inputs are drawn uniformly from <span class="math inline">[0, 5]</span> with a fixed seed, so every run gets the same ten points, and the targets are <strong>exact</strong>: <span class="math inline">y_i = \sin\big((x_i - 2.5)^2\big)</span>, with no noise added. <code>.reshape(-1, 1)</code> turns a list of numbers into the one-column shape scikit-learn expects. Predictions are made on 100 evenly spaced grid points.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> draw_process(ax, gp):</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    mean, sd <span class="op">=</span> gp.predict(gallery_grid, return_std<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    paths <span class="op">=</span> gp.sample_y(gallery_grid, n_samples<span class="op">=</span><span class="dv">5</span>, random_state<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    ax.fill_between(x, mean <span class="op">-</span> sd, mean <span class="op">+</span> sd, ...)</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> i, path <span class="kw">in</span> <span class="bu">enumerate</span>(paths.T):</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>        ax.plot(x, path, <span class="st">"--"</span>, ...)</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    ax.plot(x, mean, ...)</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> show_kernel(name, kernel, normalize_y<span class="op">=</span><span class="va">False</span>):</span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>    gp <span class="op">=</span> GaussianProcessRegressor(kernel<span class="op">=</span>kernel, random_state<span class="op">=</span><span class="dv">0</span>, normalize_y<span class="op">=</span>normalize_y)</span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>    draw_process(before, gp)</span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>    gp.fit(gallery_X, gallery_y)</span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>    draw_process(after, gp)</span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="st">"Initial kernel:"</span>, kernel)</span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="st">"Fitted kernel: "</span>, gp.kernel_)</span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"Log marginal likelihood: </span><span class="sc">{</span>gp<span class="sc">.</span>log_marginal_likelihood()<span class="sc">:.3f}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<ul>
+<li><strong><code>sample_y</code></strong> draws whole functions. At the 100 grid points it draws one vector from the jointly Gaussian distribution of the 100 function values, with the mean and covariance from <code>predict</code>. This is “draw a GP at any finite set of inputs” from <a href="#sec-w9-gp" class="quarto-xref"><span>Gaussian processes</span></a>. <code>paths</code> has one column per sampled function, five in all.</li>
+<li><strong><code>fill_between(mean - sd, mean + sd)</code></strong> shades <span class="math inline">\mu(x)\pm s(x)</span> at each input separately. A single sampled curve can leave the band at some inputs and stay inside it at others: the band describes each input on its own, not whole curves.</li>
+<li><strong><code>show_kernel</code></strong> draws the prior (upper panel), then calls <code>fit</code>, then draws the posterior (lower panel). This time <code>optimizer</code> is left at its default, so <strong><code>fit</code> tunes the kernel’s hyperparameters</strong> by maximizing the log marginal likelihood <span class="math inline">\log p(y\mid\theta)</span> of <a href="#sec-w9-hyper" class="quarto-xref"><span>Learning the hyperparameters</span></a>, with a gradient-based optimizer, before conditioning on the data.</li>
+<li><strong>The printout</strong> shows the kernel before and after fitting (<code>gp.kernel_</code> is the fitted kernel), and the maximized <span class="math inline">\log p(y\mid\theta)</span>.</li>
+<li><strong><code>1.0 * RBF(...)</code></strong>: multiplying a kernel by a constant creates the product <span class="math inline">a^2k</span> with <span class="math inline">a^2</span> as one more hyperparameter to fit. scikit-learn prints it as <code>a**2 * ...</code>, so <code>0.594**2</code> means <span class="math inline">a = 0.594</span>, a prior variance <span class="math inline">\frac1\alpha = a^2\approx0.35</span>.</li>
+<li><strong>The noise.</strong> No <code>alpha</code> is passed, so it keeps its default, <span class="math inline">10^{-10}</span>. That treats the targets as exact; the tiny positive value is only there so that the Cholesky decomposition does not fail on a nearly singular matrix.</li>
+</ul>
+<p><strong>The RBF kernel</strong>, <span class="math inline">a^2\exp\big(-d^2/(2\ell^2)\big)</span>, is the lecture’s Gaussian kernel. Fitting moves the length scale from <span class="math inline">1</span> to <span class="math inline">\ell_{\text{sk}} = 0.279</span> (the lecture’s <span class="math inline">\ell = 2\cdot0.279^2\approx0.156</span>), with log marginal likelihood <span class="math inline">-0.067</span>. A shorter length scale lets the function change faster, which the rapid oscillations near <span class="math inline">x = 4</span> to <span class="math inline">5</span> require.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="figures/week09/gp-rbf.png" class="img-fluid figure-img" alt="Two panels on the interval 0 to 5. Upper, the prior: a flat mean line at 0, a band from minus 1 to 1, and five smooth dashed curves wandering between minus 3 and 2. Lower, the posterior: a solid mean curve passing through ten red points, with dashed sample curves that agree at the points and spread apart in the gaps, and a band that pinches to zero width at each point."></p>
+<figcaption><strong>Figure 9.</strong> The notebook’s RBF panels. Upper: five functions from the prior with <span class="math inline">a = 1</span>, <span class="math inline">\ell_{\text{sk}} = 1</span>, and the band mean <span class="math inline">\pm1</span> standard deviation. Lower: the posterior after fitting (<span class="math inline">a = 0.594</span>, <span class="math inline">\ell_{\text{sk}} = 0.279</span>) and conditioning on the ten exact observations (red dots).</figcaption>
+</figure>
+</div>
+<p>Every posterior sample passes through every dot, and the band pinches to zero width there, because the targets are exact: once we have seen <span class="math inline">f(x_i)</span> without noise, there is no uncertainty left about it. Between the dots the samples spread out, most where the gap is widest.</p>
+<p><strong>The rational quadratic kernel</strong>, <span class="math inline">a^2\big(1 + d^2/(2\beta\ell^2)\big)^{-\beta}</span>, behaves like a mixture of RBF kernels with different length scales; <span class="math inline">\beta &gt; 0</span> controls the mix and is the <code>alpha</code> argument of <code>RationalQuadratic</code>. Fitting drives <span class="math inline">\beta</span> to about <span class="math inline">4\times10^8</span>. Since <span class="math inline">(1 + u/\beta)^{-\beta}\to e^{-u}</span> as <span class="math inline">\beta\to\infty</span>, the fitted kernel is the RBF kernel, with the same <span class="math inline">a = 0.594</span>, <span class="math inline">\ell_{\text{sk}} = 0.279</span> and log marginal likelihood <span class="math inline">-0.067</span>, and the same picture as Figure 9. The cell prints a warning that the covariance “is not symmetric positive-semidefinite”. With exact targets the posterior covariance is nearly singular, and rounding errors in a <span class="math inline">100\times100</span> matrix push a few of its eigenvalues slightly below zero; it is a numerical warning, not a modelling error.</p>
+<p><strong>The periodic kernel</strong> (scikit-learn’s <code>ExpSineSquared</code>), <span class="math inline">a^2\exp\big(-2\sin^2(\pi d/p)/h^2\big)</span>, depends on <span class="math inline">d</span> only through <span class="math inline">\sin(\pi d/p)</span>, which repeats every period <span class="math inline">p</span>. Two inputs exactly one period apart have correlation 1, so the model believes the function repeats exactly. Fitting moves the period from <span class="math inline">3</span> to <span class="math inline">2.87</span>, with <span class="math inline">a = 0.799</span>, <span class="math inline">h = 0.791</span>, and log marginal likelihood <span class="math inline">3.394</span>.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="figures/week09/gp-periodic.png" class="img-fluid figure-img" alt="Two panels. Upper, the prior: five dashed curves that each repeat the same wiggly shape every 3 units. Lower, the posterior: all samples and the mean nearly coincide in one repeating wave that passes through the ten red points, with a very thin band everywhere."></p>
+<figcaption><strong>Figure 10.</strong> The periodic kernel’s panels. The prior samples repeat with period 3. The fitted posterior (period 2.87) is a narrow band that repeats the same shape across the interval.</figcaption>
+</figure>
+</div>
+<p>The posterior band is narrow everywhere, even far from any dot, because an observation also pins down the function one, two, three periods away. The log marginal likelihood is the highest among these kernels, but the true function <span class="math inline">\sin\big((x-2.5)^2\big)</span> is <strong>not</strong> periodic: its oscillations speed up away from <span class="math inline">x = 2.5</span>. Ten points happen to be well explained by a period of 2.87. The marginal likelihood compares kernels only on the data we have, and a confident band says the model has no doubt, not that the model is right.</p>
+<p><strong>The squared dot-product kernel</strong> is <span class="math inline">a^2(b^2 + xx')^2</span>, written in code as <code>ConstantKernel(0.1) * DotProduct(sigma_0=1.0)**2</code> (here <span class="math inline">b</span> is <code>sigma_0</code>). Expanding the square, <span class="math inline">a^2\big(b^4 + 2b^2xx' + x^2x'^2\big) = \psi(x)^\top\psi(x')</span> with features <span class="math inline">\psi(x) = a\,(b^2,\ \sqrt2\,b\,x,\ x^2)</span>. This is the feature-map view of <a href="#sec-w9-to-gp" class="quarto-xref"><span>From Bayesian regression to Gaussian processes</span></a>: the GP is Bayesian linear regression on the features <span class="math inline">1, x, x^2</span>, so every sample is a quadratic with random coefficients. Its prior variance <span class="math inline">a^2(b^2 + x^2)^2</span> grows quickly with <span class="math inline">\lvert x\rvert</span>, which is why the prior band in Figure 11 fans out. This cell also sets <code>normalize_y=True</code>: the targets are standardized (mean subtracted, divided by their standard deviation) before fitting, and predictions are converted back afterwards.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="figures/week09/gp-quadratic.png" class="img-fluid figure-img" alt="Two panels. Upper, the prior: five dashed parabolas fanning out, with a band that widens rapidly to the right. Lower, the posterior: one smooth hump-shaped curve from about 0 at x equals 0, peaking near 0.75 at x equals 2, down to about minus 0.75 at x equals 5, passing near only a few of the ten red points."></p>
+<figcaption><strong>Figure 11.</strong> The squared dot-product kernel. Prior samples are quadratics whose spread grows with <span class="math inline">x</span>. The posterior is a single quadratic with a band too thin to see, which misses most of the data.</figcaption>
+</figure>
+</div>
+<p>The fitted log marginal likelihood is about <span class="math inline">-1.8\times10^{10}</span>. Recall its data-fit term, <span class="math inline">-\tfrac12y^\top C_\theta^{-1}y</span>. The noise variance is still the default <span class="math inline">10^{-10}</span>, and the part of the (standardized) targets that no quadratic can reproduce must be explained as noise of that variance. Dividing a misfit of ordinary size by <span class="math inline">10^{-10}</span> gives an astronomically negative score. The same cause explains the invisible band: ten points with essentially no noise determine the three coefficients almost exactly, so the posterior has almost no uncertainty about which quadratic it is, even though it is the wrong kind of function. Posterior uncertainty is uncertainty <strong>within</strong> the model. (Because this fit standardizes the targets, its score is not on the same scale as the others in any case.)</p>
+<p><strong>The Matérn kernel</strong> with smoothness <span class="math inline">\nu = 3/2</span> is <span class="math inline">a^2(1+u)e^{-u}</span> with <span class="math inline">u = \sqrt3\,d/\ell</span>. Smaller <span class="math inline">\nu</span> gives rougher functions. As <span class="math inline">\nu\to\infty</span> it becomes the RBF kernel, and <span class="math inline">\nu = 1/2</span> gives <span class="math inline">a^2e^{-d/\ell}</span>, the lecture’s exponential kernel. With <span class="math inline">\nu</span> held fixed at <span class="math inline">3/2</span>, fitting gives <span class="math inline">a = 0.609</span>, <span class="math inline">\ell = 0.484</span>, and log marginal likelihood <span class="math inline">-1.185</span>, a little below the RBF.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="figures/week09/gp-matern.png" class="img-fluid figure-img" alt="Two panels. Upper, the prior: five dashed curves that are continuous but visibly rough. Lower, the posterior: a mean curve through the ten red points, with rough sample curves that agree at the points and wander in the gaps."></p>
+<figcaption><strong>Figure 12.</strong> The Matérn (<span class="math inline">\nu = 3/2</span>) panels. Samples are continuous but change direction more abruptly than the RBF samples of Figure 9.</figcaption>
+</figure>
+</div>
+<p>Matérn samples sit between the two kernels of Figure 6: smoother than the exponential kernel’s, rougher than the Gaussian kernel’s.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Kernel</th>
+<th>Fitted hyperparameters</th>
+<th><span class="math inline">\log p(y\mid\theta)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>RBF</td>
+<td><span class="math inline">a = 0.594</span>, <span class="math inline">\ell_{\text{sk}} = 0.279</span></td>
+<td><span class="math inline">-0.067</span></td>
+</tr>
+<tr class="even">
+<td>Rational quadratic</td>
+<td><span class="math inline">a = 0.594</span>, <span class="math inline">\ell_{\text{sk}} = 0.279</span>, <span class="math inline">\beta\approx4\times10^8</span></td>
+<td><span class="math inline">-0.067</span></td>
+</tr>
+<tr class="odd">
+<td>Periodic</td>
+<td><span class="math inline">a = 0.799</span>, <span class="math inline">h = 0.791</span>, <span class="math inline">p = 2.87</span></td>
+<td><span class="math inline">3.394</span></td>
+</tr>
+<tr class="even">
+<td>Squared dot product</td>
+<td><span class="math inline">a = 1.83</span>, <span class="math inline">b = 0.107</span> (standardized targets)</td>
+<td><span class="math inline">\approx-1.8\times10^{10}</span></td>
+</tr>
+<tr class="odd">
+<td>Matérn, <span class="math inline">\nu = 3/2</span></td>
+<td><span class="math inline">a = 0.609</span>, <span class="math inline">\ell = 0.484</span></td>
+<td><span class="math inline">-1.185</span></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="sec-w9-code-noise" class="level3">
+<h3 class="anchored" data-anchor-id="sec-w9-code-noise">Exact and noisy targets</h3>
+<p>The third part fits the same kernel family twice to six training inputs, once with exact targets and once with noisy ones, to see what the noise variance does.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>X_grid <span class="op">=</span> np.linspace(<span class="fl">0.0</span>, <span class="fl">10.0</span>, <span class="dv">1000</span>).reshape(<span class="op">-</span><span class="dv">1</span>, <span class="dv">1</span>)</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>x_grid <span class="op">=</span> X_grid[:, <span class="dv">0</span>]</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>f_grid <span class="op">=</span> x_grid <span class="op">*</span> np.sin(x_grid)</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>rng <span class="op">=</span> np.random.RandomState(<span class="dv">1</span>)</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>training_indices <span class="op">=</span> rng.choice(x_grid.size, size<span class="op">=</span><span class="dv">6</span>, replace<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>X_train <span class="op">=</span> X_grid[training_indices]</span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>y_exact <span class="op">=</span> f_grid[training_indices]</span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>noise_sd <span class="op">=</span> <span class="fl">0.75</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>observation_noise <span class="op">=</span> rng.normal(<span class="fl">0.0</span>, noise_sd, size<span class="op">=</span>y_exact.shape)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The true function is <span class="math inline">f(x) = x\sin x</span> on <span class="math inline">[0, 10]</span>. <code>rng.choice(..., size=6, replace=False)</code> picks 6 distinct grid points as training inputs, and their exact function values are the targets. The noise for the second fit, six draws from <span class="math inline">\mathcal N(0,\ 0.75^2)</span>, is drawn now and stored, so both fits use the same inputs.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>signal_kernel <span class="op">=</span> <span class="fl">1.0</span> <span class="op">*</span> RBF(length_scale<span class="op">=</span><span class="fl">1.0</span>, length_scale_bounds<span class="op">=</span>(<span class="fl">1e-2</span>, <span class="fl">1e2</span>))</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>clean_gp <span class="op">=</span> GaussianProcessRegressor(kernel<span class="op">=</span>signal_kernel, n_restarts_optimizer<span class="op">=</span><span class="dv">9</span>, random_state<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>clean_gp.fit(X_train, y_exact)</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>clean_mean, clean_sd <span class="op">=</span> clean_gp.predict(X_grid, return_std<span class="op">=</span><span class="va">True</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>length_scale_bounds</code> limits the search to <span class="math inline">0.01\le\ell_{\text{sk}}\le100</span>. <code>n_restarts_optimizer=9</code> runs the marginal-likelihood search from the given start plus 9 random starts and keeps the best, because <span class="math inline">\log p(y\mid\theta)</span> can have several local maxima. The fitted kernel is <code>5.02**2 * RBF(length_scale=1.43)</code>: <span class="math inline">a = 5.02</span>, a prior variance <span class="math inline">\frac1\alpha = a^2\approx25.2</span> (the function swings between about <span class="math inline">-5</span> and <span class="math inline">8</span>), and <span class="math inline">\ell_{\text{sk}} = 1.43</span>, the lecture’s <span class="math inline">\ell\approx4.09</span>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> plot_regression(title, targets, mean, sd, error_sd<span class="op">=</span><span class="va">None</span>):</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    ax.plot(x_grid, f_grid, <span class="st">"--"</span>, ...)</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    ax.fill_between(x_grid, mean <span class="op">-</span> <span class="fl">1.96</span> <span class="op">*</span> sd, mean <span class="op">+</span> <span class="fl">1.96</span> <span class="op">*</span> sd, ...)</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    ax.plot(x_grid, mean, ...)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>This time the band is <span class="math inline">\mu(x)\pm1.96\,s_f(x)</span>, a <strong>pointwise 95% <a href="https://en.wikipedia.org/wiki/Credible_interval">credible interval</a></strong> for <span class="math inline">f(x)</span>: at each input separately, the posterior puts 95% probability on <span class="math inline">f(x)</span> lying in the band. (1.96 is the number of standard deviations that holds 95% of a Gaussian’s mass.)</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="figures/week09/gp-exact-targets.png" class="img-fluid figure-img" alt="A dashed true curve x sin x on 0 to 10, six red points on it, and a solid posterior mean through all six. The shaded band is wide near x equals 0, pinched at each point, wide between x equals 5 and 8 where the mean overshoots the true peak, and wide again past the last point near 9.3."></p>
+<figcaption><strong>Figure 13.</strong> GP regression with an RBF kernel on six exact observations of <span class="math inline">x\sin x</span> (dashed). The posterior mean (solid) passes through every observation; the 95% band is pinched at the observations and wide in the gaps.</figcaption>
+</figure>
+</div>
+<p>The mean interpolates the six targets and tracks the true curve between nearby points. The band is widest where the data are far away: near <span class="math inline">x = 0</span> (the nearest observation is above 2.4), in the gap between about 5 and 8, and past the last point.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>y_noisy <span class="op">=</span> y_exact <span class="op">+</span> observation_noise</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>noisy_gp <span class="op">=</span> GaussianProcessRegressor(kernel<span class="op">=</span>signal_kernel, alpha<span class="op">=</span>noise_sd<span class="op">**</span><span class="dv">2</span>, n_restarts_optimizer<span class="op">=</span><span class="dv">9</span>, random_state<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>noisy_gp.fit(X_train, y_noisy)</span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>noisy_mean, noisy_sd <span class="op">=</span> noisy_gp.predict(X_grid, return_std<span class="op">=</span><span class="va">True</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Now the targets are <span class="math inline">y_i = f(x_i) + \varepsilon_i</span> with <span class="math inline">\varepsilon_i\sim\mathcal N(0,\ 0.75^2)</span>, and <code>alpha=noise_sd**2</code> <span class="math inline">= 0.5625</span> tells the GP the noise <strong>variance</strong>, so <span class="math inline">C = K + 0.5625\,I</span>. The hyperparameters are refitted: <code>4.28**2 * RBF(length_scale=1.1)</code>.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="figures/week09/gp-noisy-targets.png" class="img-fluid figure-img" alt="The same dashed true curve with six red points that now sit slightly off it, each with a short vertical error bar. The solid mean passes near but not through the points, and the shaded band never pinches to zero, staying wide in the gaps."></p>
+<figcaption><strong>Figure 14.</strong> The same GP with noise variance <span class="math inline">0.5625</span>, fitted to noisy targets (red, with bars of <span class="math inline">\pm1</span> noise standard deviation). The mean no longer passes through the targets, and the band has positive width everywhere.</figcaption>
+</figure>
+</div>
+<p>Two changes from Figure 13. The mean passes <strong>between</strong> the noisy targets instead of through them, because the GP knows each target is off by noise of variance <span class="math inline">0.5625</span>. And the band has positive width at the training inputs, because a noisy observation does not pin down <span class="math inline">f(x_i)</span>.</p>
+<p><strong>Predicting a new target.</strong> The notebook ends with the lecture’s quantity. A new observation <span class="math inline">y_* = f(x_*) + \varepsilon_*</span> has predictive variance <span class="math inline">s_f^2(x_*) + \sigma^2</span>, which is the lecture’s <span class="math inline">c - \mathbf k^\top C^{-1}\mathbf k</span>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>X_test <span class="op">=</span> np.array([[X_train[<span class="dv">0</span>, <span class="dv">0</span>]], [<span class="fl">6.5</span>]])</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>_, exact_f_sd <span class="op">=</span> clean_gp.predict(X_test, return_std<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>_, noisy_f_sd <span class="op">=</span> noisy_gp.predict(X_test, return_std<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>new_y_sd <span class="op">=</span> np.sqrt(noisy_f_sd<span class="op">**</span><span class="dv">2</span> <span class="op">+</span> noise_sd<span class="op">**</span><span class="dv">2</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<pre><code>     x   SD of f (exact fit)   SD of f (noisy fit)   SD of new y (noisy fit)
+ 5.075               0.00001                 0.688                     1.018
+ 6.500               1.63448                 3.272                     3.357</code></pre>
+<ul>
+<li><strong>At the training input <span class="math inline">x\approx5.075</span></strong>: with exact targets, <span class="math inline">f(x)</span> is known (standard deviation <span class="math inline">10^{-5}</span>, the trace of the <span class="math inline">10^{-10}</span> default noise). With noisy targets it is uncertain (0.688), and a new noisy observation there has standard deviation <span class="math inline">\sqrt{0.688^2 + 0.75^2}\approx1.018</span>.</li>
+<li><strong>In the gap at <span class="math inline">x = 6.5</span></strong>: uncertainty about <span class="math inline">f</span> itself dominates, so adding the noise barely changes the total, <span class="math inline">\sqrt{3.272^2 + 0.5625}\approx3.357</span>. The two fits also differ here because they learned different hyperparameters, not only because of the noise.</li>
+</ul>
+<p>The notebook closes with a question worth answering: why can the periodic model have a narrow band far from any data, while the noisy RBF model has a wide band right at a data point? Because the periodic kernel says values one period apart are perfectly correlated, so a distant observation is as good as a nearby one, while in the noisy model each target contains an unknown noise term, so even the function value at a training input stays uncertain.</p>
+<p><strong>The scikit-learn settings in one place.</strong></p>
+<ul>
+<li><code>alpha</code>: the noise variance <span class="math inline">\sigma^2</span> added to the diagonal of <span class="math inline">K</span>. It can also be a vector, one known variance per target, giving <span class="math inline">K + \mathrm{diag}(\sigma_1^2,\dots,\sigma_N^2)</span>. The default <span class="math inline">10^{-10}</span> means exact targets.</li>
+<li><code>normalize_y=True</code>: standardize the targets before fitting and undo it after predicting. Any <code>alpha</code> is then in squared standardized units.</li>
+<li><code>WhiteKernel</code>: a kernel term that adds an unknown noise variance to <span class="math inline">K</span> as a hyperparameter, so <code>fit</code> can estimate <span class="math inline">\sigma^2</span> from the data instead of being told it.</li>
+<li><code>n_restarts_optimizer</code>: extra random starts for the marginal-likelihood search. <code>kernel_</code> holds the fitted kernel and <code>log_marginal_likelihood()</code> its score.</li>
+</ul>
+<div class="clarification callout callout-style-default callout-tip callout-titled" title="Recap: The Gaussian process notebook">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-42-contents" aria-controls="callout-42" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Recap: The Gaussian process notebook
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-42" class="callout-42-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>What the symbols and variables stand for:</p>
+<ul>
+<li><span class="math inline">f(x)</span>: the notebook’s name for the function value, the lecture’s <span class="math inline">\hat y(x)</span>.</li>
+<li><span class="math inline">A = K + \sigma^2I</span>: the lecture’s <span class="math inline">C</span>. <code>alpha</code> (the argument): <span class="math inline">\sigma^2</span>. <code>alpha_</code> (the fitted attribute): <span class="math inline">C^{-1}y_N</span>.</li>
+<li><span class="math inline">\mathbf c(x_*)</span>: the lecture’s <span class="math inline">\mathbf k</span>, covariances between the training targets and the new input.</li>
+<li><span class="math inline">a^2</span>: the prior variance scale, the lecture’s <span class="math inline">\frac1\alpha</span>. <span class="math inline">\ell_{\text{sk}}</span>: scikit-learn’s length scale, with the lecture’s <span class="math inline">\ell = 2\ell_{\text{sk}}^2</span>.</li>
+<li><span class="math inline">s_f(x)</span>: the posterior standard deviation of the function value, without noise.</li>
+</ul>
+<p>Taking the formulas apart:</p>
+<ul>
+<li><span class="math inline">\mu(x_*) = \mathbf c(x_*)^\top\mathbf w</span> with <span class="math inline">\mathbf w = A^{-1}y</span>: the lecture’s <span class="math inline">\mathbf k^\top C^{-1}y_N</span>, computed once at <code>fit</code> and reused.</li>
+<li><span class="math inline">s_f^2(x_*) = k(x_*,x_*) - \mathbf c^\top A^{-1}\mathbf c</span>: the lecture’s predictive variance minus the noise <span class="math inline">\sigma^2</span>.</li>
+<li><span class="math inline">\sqrt{s_f^2 + \sigma^2}</span>: the standard deviation of a new noisy observation, the lecture’s quantity.</li>
+<li><code>fit</code> with an optimizer: maximize <span class="math inline">\log p(y\mid\theta)</span> over the kernel’s hyperparameters, then condition.</li>
+</ul>
+<p>A teaching example with invented numbers: scikit-learn’s RBF kernel with <span class="math inline">a = 1</span>, <span class="math inline">\ell_{\text{sk}} = 1</span> (the lecture’s <span class="math inline">\ell = 2</span>), noise variance <code>alpha=0.1</code>, observations <span class="math inline">y = 1</span> at <span class="math inline">x = 0</span> and <span class="math inline">y = -1</span> at <span class="math inline">x = 2</span>, predicting at <span class="math inline">x_* = 1</span>.</p>
+<ul>
+<li><span class="math inline">K = \begin{pmatrix}1 &amp; e^{-2}\\ e^{-2} &amp; 1\end{pmatrix}</span>, so <span class="math inline">A = \begin{pmatrix}1.1 &amp; 0.135\\ 0.135 &amp; 1.1\end{pmatrix}</span>.</li>
+<li><span class="math inline">\mathbf c(1) = (e^{-1/2},\ e^{-1/2})\approx(0.607,\ 0.607)</span>: the new input is equally close to both.</li>
+<li><span class="math inline">\mathbf w = A^{-1}y</span>: since <span class="math inline">y = (1, -1)</span>, <span class="math inline">A\,y = (1.1 - 0.135)\,y</span>, so <span class="math inline">\mathbf w = y/0.965\approx(1.036,\ -1.036)</span>.</li>
+<li>Mean: <span class="math inline">0.607\cdot1.036 - 0.607\cdot1.036 = 0</span>. By symmetry the two observations cancel.</li>
+<li>Variance: <span class="math inline">\mathbf c</span> is along <span class="math inline">(1,1)</span>, where <span class="math inline">A</span> acts as multiplication by <span class="math inline">1.1 + 0.135 = 1.235</span>, so <span class="math inline">\mathbf c^\top A^{-1}\mathbf c = 2(0.607)^2/1.235\approx0.596</span> and <span class="math inline">s_f^2\approx1 - 0.596 = 0.404</span>.</li>
+<li>A new observation at <span class="math inline">x_* = 1</span>: variance <span class="math inline">0.404 + 0.1 = 0.504</span>, standard deviation about <span class="math inline">0.71</span>.</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="section-takeaways callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways.</strong></p>
+<ul>
+<li><code>GaussianProcessRegressor</code> is the lecture’s GP regression: <code>fit</code> tunes the kernel by the marginal likelihood and stores <span class="math inline">C^{-1}y_N</span>; <code>predict</code> returns the conditional mean and standard deviation of the function value. Its <code>alpha</code> is the noise variance, and its length scale is not the slide’s <span class="math inline">\ell</span>.</li>
+<li>The kernel is the assumption. With the same ten points, different kernels give smooth, rough, repeating, or quadratic predictions, and a confident band means the model has no doubt, not that the model is right.</li>
+<li>Noise in the targets shows up twice: the mean stops interpolating the data, and the band keeps positive width at the training inputs. Predicting a new observation adds the noise variance once more.</li>
+</ul>
+</div>
+</div>
+</section>
 </section>
 <section id="sec-summary9" class="level2">
 <h2 class="anchored" data-anchor-id="sec-summary9">Summary</h2>

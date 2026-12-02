@@ -1315,6 +1315,264 @@ A teaching example, a single target $y = 1$ whose GP variance is a hyperparamete
 - That objective balances fit against flexibility automatically. A kernel that can explain anything spreads its probability thin and loses to one that explains the data we actually have.
 :::
 
+## Code walk-through: the Gaussian process notebook {#sec-w9-code}
+
+The tutorial demonstrates GP regression with the notebook `week11_gaussian_processes2.ipynb` (the course numbers this lecture as week 11; these notes call it Week 9). It uses the GP tools of **[scikit-learn](https://en.wikipedia.org/wiki/Scikit-learn)**, a standard Python machine-learning library, mainly the class `GaussianProcessRegressor`. This part goes through the notebook cell by cell and connects each line to @sec-w9-gp through @sec-w9-hyper. The excerpts trim plotting and printing lines; otherwise they match the notebook.
+
+**The notebook's notation.** The notebook writes the GP in its own letters, close to scikit-learn's documentation. Everything below is translated into the lecture's notation where the two differ:
+
+| Quantity | Lecture (these notes) | Notebook |
+|---|---|---|
+| function value at $x$ | $\hat y(x)$ | $f(x)$ |
+| new input | $x^{(N+1)}$ | $x_*$ |
+| covariance of the observed targets | $C = K + \sigma^2I$ | $A = K + \sigma^2I$ |
+| covariances between old targets and the new point | $\mathbf k$ | $\mathbf c(x_*)$ |
+| prior variance scale of the kernel | $\frac1\alpha$ | $a^2$ (printed `a**2`) |
+| Gaussian (RBF) kernel | $\exp\big(-\lVert x-x'\rVert^2/\ell\big)$ | $\exp\big(-d^2/(2\ell^2)\big)$, $d = \lvert x-x'\rvert$ |
+| re-weighted targets | $C^{-1}y_N$ | $\mathbf w$ (stored as `alpha_`) |
+
+Two of these need care.
+
+- **The length-scale is defined differently.** The slides put $\ell$ alone in the denominator of the Gaussian kernel (@sec-w9-kernel); scikit-learn uses $2\ell^2$. A scikit-learn length scale $\ell_{\text{sk}}$ is the lecture's $\ell = 2\ell_{\text{sk}}^2$. For example, $\ell_{\text{sk}} = 1$ is the lecture's $\ell = 2$.
+- **The word "alpha" means four different things.** The lecture's $\alpha$ is a prior precision, so $\frac1\alpha$ is the prior variance. In scikit-learn, `GaussianProcessRegressor(alpha=...)` is the **noise variance** $\sigma^2$; `RationalQuadratic(alpha=...)` is a shape parameter of that kernel; and the fitted attribute `gp.alpha_` is the vector $C^{-1}y_N$. None of the code's alphas is the lecture's $\alpha$.
+
+**Function value or new target.** The lecture predicts a new **target** $y^{(N+1)}$, which includes observation noise, so its predictive variance $c - \mathbf k^\top C^{-1}\mathbf k$ contains $\sigma^2$ through $c$. The notebook mostly predicts the **function value** $f(x_*)$, without noise:
+
+$$\mu(x_*) = \mathbf c(x_*)^\top A^{-1}y,\qquad s_f^2(x_*) = k(x_*, x_*) - \mathbf c(x_*)^\top A^{-1}\mathbf c(x_*).$$
+
+The mean is the same as the lecture's. The variance is the lecture's minus $\sigma^2$, because $c = k(x_*, x_*) + \sigma^2$. The notebook's last section adds $\sigma^2$ back to predict a new target (@sec-w9-code-noise). (The notebook also allows a prior mean function $m(x)$; scikit-learn's default is $m = 0$, as in the lecture.)
+
+### One observation, by hand and by code {#sec-w9-code-one}
+
+The notebook's worked example has one observation, $y_1 = 2$ at $x_1 = 0$, noise standard deviation $\sigma = 0.5$, and the kernel $k(x,z) = \exp\big(-(x-z)^2/2\big)$, which is scikit-learn's RBF with $\ell_{\text{sk}} = 1$.
+
+By hand, with the lecture's formulas: $C = k(0,0) + \sigma^2 = 1 + 0.25 = 1.25$, so $C^{-1}y_N = 2/1.25 = 1.6$. At the new input $x = 1$, $\mathbf k = k(0, 1) = e^{-1/2}\approx0.607$, so
+
+$$\mu(1) = e^{-1/2}\cdot1.6\approx0.97,\qquad s_f^2(1) = 1 - \frac{(e^{-1/2})^2}{1.25}\approx0.71.$$
+
+So $s_f(1)\approx0.84$. The code checks this:
+
+```python
+X_train = np.array([[0.0]])
+y_train = np.array([2.0])
+X_test = np.array([[0.0], [1.0]])
+
+gp = GaussianProcessRegressor(kernel=RBF(length_scale=1.0), alpha=0.5**2, optimizer=None)
+prior_mean, prior_sd = gp.predict(X_test, return_std=True)
+gp.fit(X_train, y_train)
+post_mean, post_sd = gp.predict(X_test, return_std=True)
+```
+
+- **Inputs are 2-dimensional arrays.** `np.array([[0.0]])` has shape $1\times1$: one row per data point, one column per input feature. scikit-learn always expects that shape, even for 1-dimensional inputs, so `X_test` is a column of two inputs, $0$ and $1$.
+- **`alpha=0.5**2`** passes the noise **variance** $0.25$, not the standard deviation. (The notebook's comment says "noise level sigma", but the value passed is $\sigma^2$, which is what scikit-learn expects.)
+- **`optimizer=None`** keeps the kernel fixed. Without it, `fit` would also tune the length scale (@sec-w9-code-gallery).
+- **`predict` before `fit`** has no data to condition on, so it returns the prior: mean 0 and standard deviation $\sqrt{k(x,x)} = 1$ at both inputs.
+- **`predict(..., return_std=True)`** after `fit` returns $\mu(x_*)$ and $s_f(x_*)$ at each test input.
+
+The printout:
+
+```
+    x   prior mean   prior SD   posterior mean   posterior SD
+  0.0         0.00       1.00             1.60           0.45
+  1.0         0.00       1.00             0.97           0.84
+```
+
+The row for $x = 1$ matches the hand calculation. The row for $x = 0$, at the training input itself, is worth a second look. The posterior mean is $1.6$, not the observed $2$: the observation is noisy, so the GP believes $f(0)$ is somewhat closer to the prior mean 0 than the data say, by the factor $k(0,0)/C = 1/1.25 = 0.8$. The posterior standard deviation is $\sqrt{1 - 1/1.25} = \sqrt{0.2}\approx0.45$, not 0, for the same reason.
+
+**What `fit` stores.** Fitting computes $\mathbf w = C^{-1}y_N$ once and stores it as `gp.alpha_` (here the single number $1.6$), so every later prediction of the mean is one dot product, $\mathbf k^\top\mathbf w$. Rather than inverting $C$, it computes and stores the **[Cholesky decomposition](https://en.wikipedia.org/wiki/Cholesky_decomposition)** $C = LL^\top$, with $L$ lower triangular. Solving equations with a triangular matrix is fast and numerically stable, and it gives the variance correction too: solving $L\mathbf v = \mathbf k$ gives $\mathbf k^\top C^{-1}\mathbf k = \mathbf v^\top\mathbf v$. For a whole grid of test inputs, `predict(..., return_cov=True)` returns the full posterior covariance between every pair of grid points,
+
+$$k_{\text{post}}(x, z) = k(x, z) - \mathbf c(x)^\top A^{-1}\mathbf c(z),$$
+
+the Schur complement of @sec-w9-cond applied to many test points at once.
+
+### How the kernel shapes the prediction {#sec-w9-code-gallery}
+
+The second part keeps one data set fixed and swaps the kernel, to see which functions each kernel considers plausible between the data points.
+
+```python
+gallery_rng = np.random.RandomState(4)
+gallery_X = gallery_rng.uniform(0, 5, size=10).reshape(-1, 1)
+gallery_y = np.sin((gallery_X[:, 0] - 2.5)**2)
+gallery_grid = np.linspace(0, 5, 100).reshape(-1, 1)
+```
+
+Ten inputs are drawn uniformly from $[0, 5]$ with a fixed seed, so every run gets the same ten points, and the targets are **exact**: $y_i = \sin\big((x_i - 2.5)^2\big)$, with no noise added. `.reshape(-1, 1)` turns a list of numbers into the one-column shape scikit-learn expects. Predictions are made on 100 evenly spaced grid points.
+
+```python
+def draw_process(ax, gp):
+    mean, sd = gp.predict(gallery_grid, return_std=True)
+    paths = gp.sample_y(gallery_grid, n_samples=5, random_state=0)
+    ax.fill_between(x, mean - sd, mean + sd, ...)
+    for i, path in enumerate(paths.T):
+        ax.plot(x, path, "--", ...)
+    ax.plot(x, mean, ...)
+
+def show_kernel(name, kernel, normalize_y=False):
+    gp = GaussianProcessRegressor(kernel=kernel, random_state=0, normalize_y=normalize_y)
+    draw_process(before, gp)
+    gp.fit(gallery_X, gallery_y)
+    draw_process(after, gp)
+    print("Initial kernel:", kernel)
+    print("Fitted kernel: ", gp.kernel_)
+    print(f"Log marginal likelihood: {gp.log_marginal_likelihood():.3f}")
+```
+
+- **`sample_y`** draws whole functions. At the 100 grid points it draws one vector from the jointly Gaussian distribution of the 100 function values, with the mean and covariance from `predict`. This is "draw a GP at any finite set of inputs" from @sec-w9-gp. `paths` has one column per sampled function, five in all.
+- **`fill_between(mean - sd, mean + sd)`** shades $\mu(x)\pm s(x)$ at each input separately. A single sampled curve can leave the band at some inputs and stay inside it at others: the band describes each input on its own, not whole curves.
+- **`show_kernel`** draws the prior (upper panel), then calls `fit`, then draws the posterior (lower panel). This time `optimizer` is left at its default, so **`fit` tunes the kernel's hyperparameters** by maximizing the log marginal likelihood $\log p(y\mid\theta)$ of @sec-w9-hyper, with a gradient-based optimizer, before conditioning on the data.
+- **The printout** shows the kernel before and after fitting (`gp.kernel_` is the fitted kernel), and the maximized $\log p(y\mid\theta)$.
+- **`1.0 * RBF(...)`**: multiplying a kernel by a constant creates the product $a^2k$ with $a^2$ as one more hyperparameter to fit. scikit-learn prints it as `a**2 * ...`, so `0.594**2` means $a = 0.594$, a prior variance $\frac1\alpha = a^2\approx0.35$.
+- **The noise.** No `alpha` is passed, so it keeps its default, $10^{-10}$. That treats the targets as exact; the tiny positive value is only there so that the Cholesky decomposition does not fail on a nearly singular matrix.
+
+**The RBF kernel**, $a^2\exp\big(-d^2/(2\ell^2)\big)$, is the lecture's Gaussian kernel. Fitting moves the length scale from $1$ to $\ell_{\text{sk}} = 0.279$ (the lecture's $\ell = 2\cdot0.279^2\approx0.156$), with log marginal likelihood $-0.067$. A shorter length scale lets the function change faster, which the rapid oscillations near $x = 4$ to $5$ require.
+
+![**Figure 9.** The notebook's RBF panels. Upper: five functions from the prior with $a = 1$, $\ell_{\text{sk}} = 1$, and the band mean $\pm1$ standard deviation. Lower: the posterior after fitting ($a = 0.594$, $\ell_{\text{sk}} = 0.279$) and conditioning on the ten exact observations (red dots).](figures/week09/gp-rbf.png){fig-alt="Two panels on the interval 0 to 5. Upper, the prior: a flat mean line at 0, a band from minus 1 to 1, and five smooth dashed curves wandering between minus 3 and 2. Lower, the posterior: a solid mean curve passing through ten red points, with dashed sample curves that agree at the points and spread apart in the gaps, and a band that pinches to zero width at each point."}
+
+Every posterior sample passes through every dot, and the band pinches to zero width there, because the targets are exact: once we have seen $f(x_i)$ without noise, there is no uncertainty left about it. Between the dots the samples spread out, most where the gap is widest.
+
+**The rational quadratic kernel**, $a^2\big(1 + d^2/(2\beta\ell^2)\big)^{-\beta}$, behaves like a mixture of RBF kernels with different length scales; $\beta > 0$ controls the mix and is the `alpha` argument of `RationalQuadratic`. Fitting drives $\beta$ to about $4\times10^8$. Since $(1 + u/\beta)^{-\beta}\to e^{-u}$ as $\beta\to\infty$, the fitted kernel is the RBF kernel, with the same $a = 0.594$, $\ell_{\text{sk}} = 0.279$ and log marginal likelihood $-0.067$, and the same picture as Figure 9. The cell prints a warning that the covariance "is not symmetric positive-semidefinite". With exact targets the posterior covariance is nearly singular, and rounding errors in a $100\times100$ matrix push a few of its eigenvalues slightly below zero; it is a numerical warning, not a modelling error.
+
+**The periodic kernel** (scikit-learn's `ExpSineSquared`), $a^2\exp\big(-2\sin^2(\pi d/p)/h^2\big)$, depends on $d$ only through $\sin(\pi d/p)$, which repeats every period $p$. Two inputs exactly one period apart have correlation 1, so the model believes the function repeats exactly. Fitting moves the period from $3$ to $2.87$, with $a = 0.799$, $h = 0.791$, and log marginal likelihood $3.394$.
+
+![**Figure 10.** The periodic kernel's panels. The prior samples repeat with period 3. The fitted posterior (period 2.87) is a narrow band that repeats the same shape across the interval.](figures/week09/gp-periodic.png){fig-alt="Two panels. Upper, the prior: five dashed curves that each repeat the same wiggly shape every 3 units. Lower, the posterior: all samples and the mean nearly coincide in one repeating wave that passes through the ten red points, with a very thin band everywhere."}
+
+The posterior band is narrow everywhere, even far from any dot, because an observation also pins down the function one, two, three periods away. The log marginal likelihood is the highest among these kernels, but the true function $\sin\big((x-2.5)^2\big)$ is **not** periodic: its oscillations speed up away from $x = 2.5$. Ten points happen to be well explained by a period of 2.87. The marginal likelihood compares kernels only on the data we have, and a confident band says the model has no doubt, not that the model is right.
+
+**The squared dot-product kernel** is $a^2(b^2 + xx')^2$, written in code as `ConstantKernel(0.1) * DotProduct(sigma_0=1.0)**2` (here $b$ is `sigma_0`). Expanding the square, $a^2\big(b^4 + 2b^2xx' + x^2x'^2\big) = \psi(x)^\top\psi(x')$ with features $\psi(x) = a\,(b^2,\ \sqrt2\,b\,x,\ x^2)$. This is the feature-map view of @sec-w9-to-gp: the GP is Bayesian linear regression on the features $1, x, x^2$, so every sample is a quadratic with random coefficients. Its prior variance $a^2(b^2 + x^2)^2$ grows quickly with $\lvert x\rvert$, which is why the prior band in Figure 11 fans out. This cell also sets `normalize_y=True`: the targets are standardized (mean subtracted, divided by their standard deviation) before fitting, and predictions are converted back afterwards.
+
+![**Figure 11.** The squared dot-product kernel. Prior samples are quadratics whose spread grows with $x$. The posterior is a single quadratic with a band too thin to see, which misses most of the data.](figures/week09/gp-quadratic.png){fig-alt="Two panels. Upper, the prior: five dashed parabolas fanning out, with a band that widens rapidly to the right. Lower, the posterior: one smooth hump-shaped curve from about 0 at x equals 0, peaking near 0.75 at x equals 2, down to about minus 0.75 at x equals 5, passing near only a few of the ten red points."}
+
+The fitted log marginal likelihood is about $-1.8\times10^{10}$. Recall its data-fit term, $-\tfrac12y^\top C_\theta^{-1}y$. The noise variance is still the default $10^{-10}$, and the part of the (standardized) targets that no quadratic can reproduce must be explained as noise of that variance. Dividing a misfit of ordinary size by $10^{-10}$ gives an astronomically negative score. The same cause explains the invisible band: ten points with essentially no noise determine the three coefficients almost exactly, so the posterior has almost no uncertainty about which quadratic it is, even though it is the wrong kind of function. Posterior uncertainty is uncertainty **within** the model. (Because this fit standardizes the targets, its score is not on the same scale as the others in any case.)
+
+**The Matérn kernel** with smoothness $\nu = 3/2$ is $a^2(1+u)e^{-u}$ with $u = \sqrt3\,d/\ell$. Smaller $\nu$ gives rougher functions. As $\nu\to\infty$ it becomes the RBF kernel, and $\nu = 1/2$ gives $a^2e^{-d/\ell}$, the lecture's exponential kernel. With $\nu$ held fixed at $3/2$, fitting gives $a = 0.609$, $\ell = 0.484$, and log marginal likelihood $-1.185$, a little below the RBF.
+
+![**Figure 12.** The Matérn ($\nu = 3/2$) panels. Samples are continuous but change direction more abruptly than the RBF samples of Figure 9.](figures/week09/gp-matern.png){fig-alt="Two panels. Upper, the prior: five dashed curves that are continuous but visibly rough. Lower, the posterior: a mean curve through the ten red points, with rough sample curves that agree at the points and wander in the gaps."}
+
+Matérn samples sit between the two kernels of Figure 6: smoother than the exponential kernel's, rougher than the Gaussian kernel's.
+
+| Kernel | Fitted hyperparameters | $\log p(y\mid\theta)$ |
+|---|---|---|
+| RBF | $a = 0.594$, $\ell_{\text{sk}} = 0.279$ | $-0.067$ |
+| Rational quadratic | $a = 0.594$, $\ell_{\text{sk}} = 0.279$, $\beta\approx4\times10^8$ | $-0.067$ |
+| Periodic | $a = 0.799$, $h = 0.791$, $p = 2.87$ | $3.394$ |
+| Squared dot product | $a = 1.83$, $b = 0.107$ (standardized targets) | $\approx-1.8\times10^{10}$ |
+| Matérn, $\nu = 3/2$ | $a = 0.609$, $\ell = 0.484$ | $-1.185$ |
+
+### Exact and noisy targets {#sec-w9-code-noise}
+
+The third part fits the same kernel family twice to six training inputs, once with exact targets and once with noisy ones, to see what the noise variance does.
+
+```python
+X_grid = np.linspace(0.0, 10.0, 1000).reshape(-1, 1)
+x_grid = X_grid[:, 0]
+f_grid = x_grid * np.sin(x_grid)
+
+rng = np.random.RandomState(1)
+training_indices = rng.choice(x_grid.size, size=6, replace=False)
+X_train = X_grid[training_indices]
+y_exact = f_grid[training_indices]
+noise_sd = 0.75
+observation_noise = rng.normal(0.0, noise_sd, size=y_exact.shape)
+```
+
+The true function is $f(x) = x\sin x$ on $[0, 10]$. `rng.choice(..., size=6, replace=False)` picks 6 distinct grid points as training inputs, and their exact function values are the targets. The noise for the second fit, six draws from $\mathcal N(0,\ 0.75^2)$, is drawn now and stored, so both fits use the same inputs.
+
+```python
+signal_kernel = 1.0 * RBF(length_scale=1.0, length_scale_bounds=(1e-2, 1e2))
+clean_gp = GaussianProcessRegressor(kernel=signal_kernel, n_restarts_optimizer=9, random_state=0)
+clean_gp.fit(X_train, y_exact)
+clean_mean, clean_sd = clean_gp.predict(X_grid, return_std=True)
+```
+
+`length_scale_bounds` limits the search to $0.01\le\ell_{\text{sk}}\le100$. `n_restarts_optimizer=9` runs the marginal-likelihood search from the given start plus 9 random starts and keeps the best, because $\log p(y\mid\theta)$ can have several local maxima. The fitted kernel is `5.02**2 * RBF(length_scale=1.43)`: $a = 5.02$, a prior variance $\frac1\alpha = a^2\approx25.2$ (the function swings between about $-5$ and $8$), and $\ell_{\text{sk}} = 1.43$, the lecture's $\ell\approx4.09$.
+
+```python
+def plot_regression(title, targets, mean, sd, error_sd=None):
+    ax.plot(x_grid, f_grid, "--", ...)
+    ax.fill_between(x_grid, mean - 1.96 * sd, mean + 1.96 * sd, ...)
+    ax.plot(x_grid, mean, ...)
+```
+
+This time the band is $\mu(x)\pm1.96\,s_f(x)$, a **pointwise 95% [credible interval](https://en.wikipedia.org/wiki/Credible_interval)** for $f(x)$: at each input separately, the posterior puts 95% probability on $f(x)$ lying in the band. (1.96 is the number of standard deviations that holds 95% of a Gaussian's mass.)
+
+![**Figure 13.** GP regression with an RBF kernel on six exact observations of $x\sin x$ (dashed). The posterior mean (solid) passes through every observation; the 95% band is pinched at the observations and wide in the gaps.](figures/week09/gp-exact-targets.png){fig-alt="A dashed true curve x sin x on 0 to 10, six red points on it, and a solid posterior mean through all six. The shaded band is wide near x equals 0, pinched at each point, wide between x equals 5 and 8 where the mean overshoots the true peak, and wide again past the last point near 9.3."}
+
+The mean interpolates the six targets and tracks the true curve between nearby points. The band is widest where the data are far away: near $x = 0$ (the nearest observation is above 2.4), in the gap between about 5 and 8, and past the last point.
+
+```python
+y_noisy = y_exact + observation_noise
+noisy_gp = GaussianProcessRegressor(kernel=signal_kernel, alpha=noise_sd**2, n_restarts_optimizer=9, random_state=0)
+noisy_gp.fit(X_train, y_noisy)
+noisy_mean, noisy_sd = noisy_gp.predict(X_grid, return_std=True)
+```
+
+Now the targets are $y_i = f(x_i) + \varepsilon_i$ with $\varepsilon_i\sim\mathcal N(0,\ 0.75^2)$, and `alpha=noise_sd**2` $= 0.5625$ tells the GP the noise **variance**, so $C = K + 0.5625\,I$. The hyperparameters are refitted: `4.28**2 * RBF(length_scale=1.1)`.
+
+![**Figure 14.** The same GP with noise variance $0.5625$, fitted to noisy targets (red, with bars of $\pm1$ noise standard deviation). The mean no longer passes through the targets, and the band has positive width everywhere.](figures/week09/gp-noisy-targets.png){fig-alt="The same dashed true curve with six red points that now sit slightly off it, each with a short vertical error bar. The solid mean passes near but not through the points, and the shaded band never pinches to zero, staying wide in the gaps."}
+
+Two changes from Figure 13. The mean passes **between** the noisy targets instead of through them, because the GP knows each target is off by noise of variance $0.5625$. And the band has positive width at the training inputs, because a noisy observation does not pin down $f(x_i)$.
+
+**Predicting a new target.** The notebook ends with the lecture's quantity. A new observation $y_* = f(x_*) + \varepsilon_*$ has predictive variance $s_f^2(x_*) + \sigma^2$, which is the lecture's $c - \mathbf k^\top C^{-1}\mathbf k$:
+
+```python
+X_test = np.array([[X_train[0, 0]], [6.5]])
+_, exact_f_sd = clean_gp.predict(X_test, return_std=True)
+_, noisy_f_sd = noisy_gp.predict(X_test, return_std=True)
+new_y_sd = np.sqrt(noisy_f_sd**2 + noise_sd**2)
+```
+
+```
+     x   SD of f (exact fit)   SD of f (noisy fit)   SD of new y (noisy fit)
+ 5.075               0.00001                 0.688                     1.018
+ 6.500               1.63448                 3.272                     3.357
+```
+
+- **At the training input $x\approx5.075$**: with exact targets, $f(x)$ is known (standard deviation $10^{-5}$, the trace of the $10^{-10}$ default noise). With noisy targets it is uncertain (0.688), and a new noisy observation there has standard deviation $\sqrt{0.688^2 + 0.75^2}\approx1.018$.
+- **In the gap at $x = 6.5$**: uncertainty about $f$ itself dominates, so adding the noise barely changes the total, $\sqrt{3.272^2 + 0.5625}\approx3.357$. The two fits also differ here because they learned different hyperparameters, not only because of the noise.
+
+The notebook closes with a question worth answering: why can the periodic model have a narrow band far from any data, while the noisy RBF model has a wide band right at a data point? Because the periodic kernel says values one period apart are perfectly correlated, so a distant observation is as good as a nearby one, while in the noisy model each target contains an unknown noise term, so even the function value at a training input stays uncertain.
+
+**The scikit-learn settings in one place.**
+
+- `alpha`: the noise variance $\sigma^2$ added to the diagonal of $K$. It can also be a vector, one known variance per target, giving $K + \mathrm{diag}(\sigma_1^2,\dots,\sigma_N^2)$. The default $10^{-10}$ means exact targets.
+- `normalize_y=True`: standardize the targets before fitting and undo it after predicting. Any `alpha` is then in squared standardized units.
+- `WhiteKernel`: a kernel term that adds an unknown noise variance to $K$ as a hyperparameter, so `fit` can estimate $\sigma^2$ from the data instead of being told it.
+- `n_restarts_optimizer`: extra random starts for the marginal-likelihood search. `kernel_` holds the fitted kernel and `log_marginal_likelihood()` its score.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: The Gaussian process notebook"}
+What the symbols and variables stand for:
+
+- $f(x)$: the notebook's name for the function value, the lecture's $\hat y(x)$.
+- $A = K + \sigma^2I$: the lecture's $C$. `alpha` (the argument): $\sigma^2$. `alpha_` (the fitted attribute): $C^{-1}y_N$.
+- $\mathbf c(x_*)$: the lecture's $\mathbf k$, covariances between the training targets and the new input.
+- $a^2$: the prior variance scale, the lecture's $\frac1\alpha$. $\ell_{\text{sk}}$: scikit-learn's length scale, with the lecture's $\ell = 2\ell_{\text{sk}}^2$.
+- $s_f(x)$: the posterior standard deviation of the function value, without noise.
+
+Taking the formulas apart:
+
+- $\mu(x_*) = \mathbf c(x_*)^\top\mathbf w$ with $\mathbf w = A^{-1}y$: the lecture's $\mathbf k^\top C^{-1}y_N$, computed once at `fit` and reused.
+- $s_f^2(x_*) = k(x_*,x_*) - \mathbf c^\top A^{-1}\mathbf c$: the lecture's predictive variance minus the noise $\sigma^2$.
+- $\sqrt{s_f^2 + \sigma^2}$: the standard deviation of a new noisy observation, the lecture's quantity.
+- `fit` with an optimizer: maximize $\log p(y\mid\theta)$ over the kernel's hyperparameters, then condition.
+
+A teaching example with invented numbers: scikit-learn's RBF kernel with $a = 1$, $\ell_{\text{sk}} = 1$ (the lecture's $\ell = 2$), noise variance `alpha=0.1`, observations $y = 1$ at $x = 0$ and $y = -1$ at $x = 2$, predicting at $x_* = 1$.
+
+- $K = \begin{pmatrix}1 & e^{-2}\\ e^{-2} & 1\end{pmatrix}$, so $A = \begin{pmatrix}1.1 & 0.135\\ 0.135 & 1.1\end{pmatrix}$.
+- $\mathbf c(1) = (e^{-1/2},\ e^{-1/2})\approx(0.607,\ 0.607)$: the new input is equally close to both.
+- $\mathbf w = A^{-1}y$: since $y = (1, -1)$, $A\,y = (1.1 - 0.135)\,y$, so $\mathbf w = y/0.965\approx(1.036,\ -1.036)$.
+- Mean: $0.607\cdot1.036 - 0.607\cdot1.036 = 0$. By symmetry the two observations cancel.
+- Variance: $\mathbf c$ is along $(1,1)$, where $A$ acts as multiplication by $1.1 + 0.135 = 1.235$, so $\mathbf c^\top A^{-1}\mathbf c = 2(0.607)^2/1.235\approx0.596$ and $s_f^2\approx1 - 0.596 = 0.404$.
+- A new observation at $x_* = 1$: variance $0.404 + 0.1 = 0.504$, standard deviation about $0.71$.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- `GaussianProcessRegressor` is the lecture's GP regression: `fit` tunes the kernel by the marginal likelihood and stores $C^{-1}y_N$; `predict` returns the conditional mean and standard deviation of the function value. Its `alpha` is the noise variance, and its length scale is not the slide's $\ell$.
+- The kernel is the assumption. With the same ten points, different kernels give smooth, rough, repeating, or quadratic predictions, and a confident band means the model has no doubt, not that the model is right.
+- Noise in the targets shows up twice: the mean stops interpolating the data, and the band keeps positive width at the training inputs. Predicting a new observation adds the noise variance once more.
+:::
+
 ## Summary {#sec-summary9}
 
 ::: {.callout-note}

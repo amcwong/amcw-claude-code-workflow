@@ -26,6 +26,41 @@ ul.task-list li input[type="checkbox"] {
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
 }
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
 </style>
 
 
@@ -36,7 +71,7 @@ ul.task-list li input[type="checkbox"] {
 <script src="../site_libs/quarto-search/fuse.min.js"></script>
 <script src="../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../">
-<link href="../glossary.html" rel="next">
+<link href="../lectures/exam-prep.html" rel="next">
 <link href="../lectures/week09-practice.html" rel="prev">
 <script src="../site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
@@ -271,6 +306,16 @@ window.Quarto = {
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../lectures/exam-prep.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exam prep: CSC2506 practice set</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../lectures/exam-prep-practice.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Exam prep practice: a statistics refresher</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../glossary.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Glossary</span></a>
   </div>
 </li>
@@ -314,6 +359,15 @@ window.Quarto = {
   <li><a href="#quality-against-diversity" id="toc-quality-against-diversity" class="nav-link" data-scroll-target="#quality-against-diversity">Quality against diversity</a></li>
   </ul></li>
   <li><a href="#sec-w10-tradeoffs" id="toc-sec-w10-tradeoffs" class="nav-link" data-scroll-target="#sec-w10-tradeoffs">Applications and the generative trilemma</a></li>
+  <li><a href="#sec-w10-code" id="toc-sec-w10-code" class="nav-link" data-scroll-target="#sec-w10-code">Code walk-through: the diffusion notebook</a>
+  <ul class="collapse">
+  <li><a href="#sec-w10-code-data" id="toc-sec-w10-code-data" class="nav-link" data-scroll-target="#sec-w10-code-data">The data</a></li>
+  <li><a href="#sec-w10-code-schedule" id="toc-sec-w10-code-schedule" class="nav-link" data-scroll-target="#sec-w10-code-schedule">The noise schedule</a></li>
+  <li><a href="#sec-w10-code-addnoise" id="toc-sec-w10-code-addnoise" class="nav-link" data-scroll-target="#sec-w10-code-addnoise">Adding noise in one jump</a></li>
+  <li><a href="#sec-w10-code-model" id="toc-sec-w10-code-model" class="nav-link" data-scroll-target="#sec-w10-code-model">The network</a></li>
+  <li><a href="#sec-w10-code-train" id="toc-sec-w10-code-train" class="nav-link" data-scroll-target="#sec-w10-code-train">Training</a></li>
+  <li><a href="#sec-w10-code-sample" id="toc-sec-w10-code-sample" class="nav-link" data-scroll-target="#sec-w10-code-sample">Generating images</a></li>
+  </ul></li>
   <li><a href="#sec-summary10" id="toc-sec-summary10" class="nav-link" data-scroll-target="#sec-summary10">Summary</a></li>
   <li><a href="#quick-self-check" id="toc-quick-self-check" class="nav-link" data-scroll-target="#quick-self-check">Quick self-check</a></li>
   <li><a href="#sec-overview10" id="toc-sec-overview10" class="nav-link" data-scroll-target="#sec-overview10">High-level overview</a></li>
@@ -1973,6 +2027,343 @@ Note
 </div>
 </div>
 </section>
+<section id="sec-w10-code" class="level2">
+<h2 class="anchored" data-anchor-id="sec-w10-code">Code walk-through: the diffusion notebook</h2>
+<p>The tutorial trains a small diffusion model with the notebook <code>STA414_Diffusers(1).ipynb</code>, a slight modification of <a href="https://en.wikipedia.org/wiki/Hugging_Face">Hugging Face</a>’s introduction to its <strong>Diffusers</strong> library. It trains an unconditional diffusion model (no label or caption) on 1,000 photographs of butterflies at <span class="math inline">32\times32</span> pixels, then generates new butterflies from noise. This part goes through it cell by cell and connects each line to the training and sampling algorithms of <a href="#sec-w10-sample" class="quarto-xref"><span>Generating samples</span></a>. The excerpts trim comments and display code; otherwise they match the notebook.</p>
+<p><strong>The notebook’s conventions.</strong> Three differences from these notes:</p>
+<ul>
+<li><strong>Steps are counted from 0.</strong> Diffusers numbers the steps <span class="math inline">0, 1, \dots, 999</span>; the lecture numbers them <span class="math inline">t = 1,\dots,1000</span>. Diffusers’ step <span class="math inline">k</span> is the lecture’s <span class="math inline">t = k + 1</span>. So <code>alphas_cumprod[k]</code> is <span class="math inline">\bar\alpha_{k+1}</span>, and <code>alphas_cumprod[999]</code> is <span class="math inline">\bar\alpha_{1000}</span>.</li>
+<li><strong>A typo in the formula.</strong> The notebook defines <span class="math inline">\bar\alpha_t = \prod_{i=1}^T\alpha_i</span>. The upper limit should be <span class="math inline">t</span>, not <span class="math inline">T</span>: <span class="math inline">\bar\alpha_t = \prod_{i=1}^t\alpha_i</span>, as in <a href="#sec-w10-marginal" class="quarto-xref"><span>Jumping to any step</span></a>. With <span class="math inline">T</span> the product would be the same number for every step.</li>
+<li><strong>The network.</strong> The notebook calls it <code>model</code>; <code>model(x_t, t)</code> is the lecture’s noise predictor <span class="math inline">\epsilon_\theta(x_t, t)</span>, and <code>noise</code> is the true noise <span class="math inline">\epsilon</span>.</li>
+</ul>
+<section id="sec-w10-code-data" class="level3">
+<h3 class="anchored" data-anchor-id="sec-w10-code-data">The data</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>dataset <span class="op">=</span> load_dataset(<span class="st">"huggan/smithsonian_butterflies_subset"</span>, split<span class="op">=</span><span class="st">"train"</span>)</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>image_size <span class="op">=</span> <span class="dv">32</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>batch_size <span class="op">=</span> <span class="dv">64</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>preprocess <span class="op">=</span> transforms.Compose([</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    transforms.Resize((image_size, image_size)),</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    transforms.RandomHorizontalFlip(),</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    transforms.ToTensor(),</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    transforms.Normalize([<span class="fl">0.5</span>], [<span class="fl">0.5</span>]),</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>])</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>train_dataloader <span class="op">=</span> torch.utils.data.DataLoader(dataset, batch_size<span class="op">=</span>batch_size, shuffle<span class="op">=</span><span class="va">True</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>load_dataset</code> downloads 1,000 butterfly photographs from the Hugging Face Hub, an online collection of data sets and models. Each image goes through four steps whenever it is loaded:</p>
+<ul>
+<li><strong><code>Resize</code></strong> shrinks it to <span class="math inline">32\times32</span> pixels, small enough to train in minutes.</li>
+<li><strong><code>RandomHorizontalFlip</code></strong> mirrors it left to right with probability 1/2. A mirrored butterfly is still a plausible butterfly, so this is a cheap way to show the network more variety. It is a form of <strong><a href="https://en.wikipedia.org/wiki/Data_augmentation">data augmentation</a></strong>: creating extra training examples by transforming the ones we have in ways that keep them realistic.</li>
+<li><strong><code>ToTensor</code></strong> converts it to a tensor of shape <span class="math inline">3\times32\times32</span> (red, green and blue channels) with values in <span class="math inline">[0, 1]</span>.</li>
+<li><strong><code>Normalize([0.5], [0.5])</code></strong> computes <span class="math inline">(x - 0.5)/0.5</span>, mapping the values to <span class="math inline">[-1, 1]</span>.</li>
+</ul>
+<p>So each image is a vector <span class="math inline">x_0\in\mathbb R^d</span> with <span class="math inline">d = 3\cdot32\cdot32 = 3{,}072</span> numbers in <span class="math inline">[-1, 1]</span>. The range is chosen so the pixels are centred at 0 on roughly the scale of the standard Gaussian noise that the forward process mixes in; the schedule’s guarantee that <span class="math inline">x_T\approx\mathcal N(0, I)</span> (<a href="#sec-w10-marginal" class="quarto-xref"><span>Jumping to any step</span></a>) assumes data of about that size. The sampler also uses this range (<a href="#sec-w10-code-sample" class="quarto-xref"><span>Generating images</span></a>). The helper <code>show_images</code> maps values back with <span class="math inline">x\cdot0.5 + 0.5</span> before displaying them.</p>
+<p><code>DataLoader</code> serves shuffled mini-batches of 64. Printing one batch’s shape gives <code>torch.Size([8, 3, 32, 32])</code> after keeping the first 8 for display: 8 images, 3 channels, <span class="math inline">32\times32</span> pixels.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="figures/week10/butterfly-batch.png" class="img-fluid figure-img" alt="A row of eight small, pixelated photographs of butterflies with different wing colours: orange and white, brown, pale yellow, bright blue, tan, cream, black and yellow, and brown, each on a light background."></p>
+<figcaption><strong>Figure 4.</strong> Eight training images from the butterfly data set, at the <span class="math inline">32\times32</span> resolution the model sees (enlarged for display).</figcaption>
+</figure>
+</div>
+</section>
+<section id="sec-w10-code-schedule" class="level3">
+<h3 class="anchored" data-anchor-id="sec-w10-code-schedule">The noise schedule</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> diffusers <span class="im">import</span> DDPMScheduler</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>noise_scheduler <span class="op">=</span> DDPMScheduler(num_train_timesteps<span class="op">=</span><span class="dv">1000</span>)</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>plt.plot(noise_scheduler.alphas_cumprod.cpu() <span class="op">**</span> <span class="fl">0.5</span>, label<span class="op">=</span><span class="vs">r"</span><span class="dv">$</span><span class="vs">{</span><span class="dv">\s</span><span class="vs">qrt{</span><span class="dv">\b</span><span class="vs">ar{</span><span class="ch">\a</span><span class="vs">lpha}_t}}</span><span class="dv">$</span><span class="vs">"</span>)</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>plt.plot((<span class="dv">1</span> <span class="op">-</span> noise_scheduler.alphas_cumprod.cpu()) <span class="op">**</span> <span class="fl">0.5</span>, label<span class="op">=</span><span class="vs">r"</span><span class="dv">$\s</span><span class="vs">qrt{</span><span class="kw">(</span><span class="vs">1 - </span><span class="dv">\b</span><span class="vs">ar{</span><span class="ch">\a</span><span class="vs">lpha}_t</span><span class="kw">)</span><span class="vs">}</span><span class="dv">$</span><span class="vs">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>In Diffusers, a <strong>scheduler</strong> object holds the noise schedule and does all the schedule arithmetic: adding noise for training and taking reverse steps for sampling. <code>DDPMScheduler</code> (“Denoising Diffusion Probabilistic Models”, the Ho et al.&nbsp;(2020) paper this chapter follows) with default settings uses exactly the lecture’s schedule from <a href="#sec-w10-design" class="quarto-xref"><span>Design choices</span></a>: <span class="math inline">T = 1000</span> and <span class="math inline">\beta_t</span> rising linearly from <span class="math inline">10^{-4}</span> to <span class="math inline">0.02</span>. It precomputes the arrays <code>betas</code> (<span class="math inline">\beta_t</span>), <code>alphas</code> (<span class="math inline">\alpha_t = 1 - \beta_t</span>) and <code>alphas_cumprod</code> (<span class="math inline">\bar\alpha_t</span>, a cumulative product). The plotting cell draws the two weights of <span class="math inline">x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon</span> against the step: the same curves as Figure 2. They cross near Diffusers’ step 258, where both weights equal <span class="math inline">\sqrt{0.5}\approx0.71</span>.</p>
+<p>The next cell prints <code>noise_scheduler.alphas_cumprod[-1]</code> (index <span class="math inline">-1</span> means the last entry), <code>tensor(4.0358e-05)</code>. That is <span class="math inline">\bar\alpha_{1000}\approx4\times10^{-5}</span>, the value quoted in <a href="#sec-w10-design" class="quarto-xref"><span>Design choices</span></a>: at the end of the chain the image keeps weight <span class="math inline">\sqrt{\bar\alpha_{1000}}\approx0.006</span>.</p>
+<p>The notebook suggests two alternative schedules to try:</p>
+<ul>
+<li><strong>Too little noise</strong>: <span class="math inline">\beta</span> from <span class="math inline">0.001</span> to <span class="math inline">0.004</span>. Then <span class="math inline">\bar\alpha_{1000}\approx0.08</span> and the image keeps weight <span class="math inline">\approx0.29</span> at the end. The chain never reaches pure noise, so starting generation from <span class="math inline">\mathcal N(0, I)</span> would start from the wrong distribution.</li>
+<li><strong>The cosine schedule</strong>, <code>beta_schedule='squaredcos_cap_v2'</code>, which the notebook’s training cell switches to (<a href="#sec-w10-code-train" class="quarto-xref"><span>Training</span></a>).</li>
+</ul>
+</section>
+<section id="sec-w10-code-addnoise" class="level3">
+<h3 class="anchored" data-anchor-id="sec-w10-code-addnoise">Adding noise in one jump</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>timesteps <span class="op">=</span> torch.linspace(<span class="dv">0</span>, <span class="dv">999</span>, <span class="dv">8</span>).<span class="bu">long</span>().to(device)</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>noise <span class="op">=</span> torch.randn_like(xb)</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>noisy_xb <span class="op">=</span> noise_scheduler.add_noise(xb, noise, timesteps)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<ul>
+<li><code>torch.linspace(0, 999, 8).long()</code> gives eight evenly spaced Diffusers steps, rounded down to integers: <span class="math inline">0, 142, 285, 428, 570, 713, 856, 999</span>. Image <span class="math inline">i</span> of the batch is noised to step <span class="math inline">i</span>.</li>
+<li><code>torch.randn_like(xb)</code> draws <span class="math inline">\epsilon\sim\mathcal N(0, I)</span> with the same shape as the batch, one independent standard Gaussian per pixel.</li>
+<li><code>add_noise</code> computes, for each image with its own step, <span class="math inline">\sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon</span>. This is the boxed one-jump formula of <a href="#sec-w10-marginal" class="quarto-xref"><span>Jumping to any step</span></a>, with no loop over steps.</li>
+</ul>
+<p>The image weights at these eight steps are <span class="math inline">\sqrt{\bar\alpha_t}\approx1.00,\ 0.90,\ 0.66,\ 0.39,\ 0.19,\ 0.08,\ 0.02,\ 0.006</span>.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="figures/week10/noised-batch.png" class="img-fluid figure-img" alt="A row of eight small images. The first is a clear butterfly, the second a butterfly with visible speckle, and the remaining six are increasingly pure multicoloured static with no visible butterfly."></p>
+<figcaption><strong>Figure 5.</strong> The eight images of Figure 4, each noised to a different step: Diffusers steps <span class="math inline">0, 142, 285, \dots, 999</span> from left to right.</figcaption>
+</figure>
+</div>
+<p>The second cell repeats this with one image copied eight times and the <strong>same</strong> noise tensor:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>xc <span class="op">=</span> torch.reshape(xb[<span class="dv">0</span>].repeat(<span class="dv">8</span>, <span class="dv">1</span>, <span class="dv">1</span>), (<span class="dv">8</span>, <span class="dv">3</span>, <span class="dv">32</span>, <span class="dv">32</span>))</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>noisy_xc <span class="op">=</span> noise_scheduler.add_noise(xc, noise, timesteps)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>xb[0].repeat(8, 1, 1)</code> stacks eight copies of the first image’s three channels (24 channels in all), and the reshape regroups them as 8 images of 3 channels. Now the only difference between panels is the step, so Figure 6 is one image’s forward chain.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="figures/week10/noised-one-image.png" class="img-fluid figure-img" alt="A row of eight versions of the same orange and white butterfly. The first is clean, the second speckled, the third mostly static with a faint outline, and the last five are multicoloured static."></p>
+<figcaption><strong>Figure 6.</strong> One training image noised to the same eight steps. By Diffusers step 285 (third panel, image weight 0.66) the butterfly is barely visible; by step 428 (weight 0.39) it is gone to the eye.</figcaption>
+</figure>
+</div>
+<p>To the eye, the butterfly is nearly gone by step 285, with more than 700 steps still to go: under this schedule most of the chain is spent on images that look like pure static. This is one motivation for the cosine schedule below.</p>
+</section>
+<section id="sec-w10-code-model" class="level3">
+<h3 class="anchored" data-anchor-id="sec-w10-code-model">The network</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> diffusers <span class="im">import</span> UNet2DModel</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>model <span class="op">=</span> UNet2DModel(</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    sample_size<span class="op">=</span>image_size,</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    in_channels<span class="op">=</span><span class="dv">3</span>,</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    out_channels<span class="op">=</span><span class="dv">3</span>,</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    layers_per_block<span class="op">=</span><span class="dv">2</span>,</span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    block_out_channels<span class="op">=</span>(<span class="dv">64</span>, <span class="dv">128</span>, <span class="dv">128</span>, <span class="dv">256</span>),</span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>    down_block_types<span class="op">=</span>(<span class="st">"DownBlock2D"</span>, <span class="st">"DownBlock2D"</span>, <span class="st">"AttnDownBlock2D"</span>, <span class="st">"AttnDownBlock2D"</span>),</span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>    up_block_types<span class="op">=</span>(<span class="st">"AttnUpBlock2D"</span>, <span class="st">"AttnUpBlock2D"</span>, <span class="st">"UpBlock2D"</span>, <span class="st">"UpBlock2D"</span>),</span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>This is the U-Net of <a href="#sec-w10-design" class="quarto-xref"><span>Design choices</span></a>, built by one library call. Its settings:</p>
+<ul>
+<li><strong><code>in_channels=3</code>, <code>out_channels=3</code></strong>: an RGB image in, a tensor of the same shape out. The output is the noise guess <span class="math inline">\epsilon_\theta(x_t, t)</span>, which must have the same shape as <span class="math inline">\epsilon</span>.</li>
+<li><strong>Four blocks on the way down</strong>, each made of <code>layers_per_block=2</code> residual layers. Every block except the last halves the height and width, so the resolutions are <span class="math inline">32</span>, <span class="math inline">16</span>, <span class="math inline">8</span> and <span class="math inline">4</span>. <code>block_out_channels</code> gives the number of channels (feature maps) at each resolution: <span class="math inline">64, 128, 128, 256</span>. More channels mean more parameters.</li>
+<li><strong>Attention only at low resolution.</strong> The last two down blocks (and the first two up blocks) add self-attention, at <span class="math inline">8\times8</span> and <span class="math inline">4\times4</span>. Self-attention compares every position with every other position, so its cost grows with the square of the number of positions; at low resolution that is affordable.</li>
+<li><strong>Four blocks on the way up</strong>, mirroring the way down and restoring <span class="math inline">32\times32</span>. <strong>Skip connections</strong> pass each down block’s features directly to the matching up block, so fine detail does not have to squeeze through the <span class="math inline">4\times4</span> bottleneck.</li>
+<li><strong>The step number.</strong> The call is <code>model(noisy_images, timesteps)</code>. Inside, each step number is converted to a vector of sines and cosines at different frequencies (a sinusoidal embedding) and fed to every residual block. That is how a single network can remove the right amount of noise at every step (<a href="#sec-w10-design" class="quarto-xref"><span>Design choices</span></a>).</li>
+</ul>
+<p>A test call on the noisy batch, before any training, returns <code>torch.Size([8, 3, 32, 32])</code>: one noise guess per image, the same shape as the input. (The output object’s <code>.sample</code> field holds the tensor.)</p>
+</section>
+<section id="sec-w10-code-train" class="level3">
+<h3 class="anchored" data-anchor-id="sec-w10-code-train">Training</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>noise_scheduler <span class="op">=</span> DDPMScheduler(num_train_timesteps<span class="op">=</span><span class="dv">1000</span>, beta_schedule<span class="op">=</span><span class="st">"squaredcos_cap_v2"</span>)</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>optimizer <span class="op">=</span> torch.optim.AdamW(model.parameters(), lr<span class="op">=</span><span class="fl">4e-4</span>)</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>losses <span class="op">=</span> []</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> epoch <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">30</span>):</span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> step, batch <span class="kw">in</span> <span class="bu">enumerate</span>(train_dataloader):</span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>        clean_images <span class="op">=</span> batch[<span class="st">"images"</span>].to(device)</span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>        noise <span class="op">=</span> torch.randn(clean_images.shape).to(clean_images.device)</span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>        bs <span class="op">=</span> clean_images.shape[<span class="dv">0</span>]</span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>        timesteps <span class="op">=</span> torch.randint(<span class="dv">0</span>, noise_scheduler.num_train_timesteps, (bs,), device<span class="op">=</span>clean_images.device).<span class="bu">long</span>()</span>
+<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>        noisy_images <span class="op">=</span> noise_scheduler.add_noise(clean_images, noise, timesteps)</span>
+<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a>        noise_pred <span class="op">=</span> model(noisy_images, timesteps, return_dict<span class="op">=</span><span class="va">False</span>)[<span class="dv">0</span>]</span>
+<span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a>        loss <span class="op">=</span> F.mse_loss(noise_pred, noise)</span>
+<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a>        loss.backward(loss)</span>
+<span id="cb6-15"><a href="#cb6-15" aria-hidden="true" tabindex="-1"></a>        losses.append(loss.item())</span>
+<span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a>        optimizer.step()</span>
+<span id="cb6-17"><a href="#cb6-17" aria-hidden="true" tabindex="-1"></a>        optimizer.zero_grad()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The inner loop is the lecture’s training algorithm (<a href="#sec-w10-sample" class="quarto-xref"><span>Generating samples</span></a>), run on a mini-batch of 64 images at once:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Code</th>
+<th>Training algorithm</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>clean_images = batch["images"]</code></td>
+<td>1. pick training images <span class="math inline">x_0\sim q(x_0)</span></td>
+</tr>
+<tr class="even">
+<td><code>torch.randint(0, 1000, (bs,))</code></td>
+<td>2. pick a step <span class="math inline">t</span> uniformly, <strong>one per image</strong>, numbered from 0</td>
+</tr>
+<tr class="odd">
+<td><code>noise = torch.randn(...)</code></td>
+<td>3. draw <span class="math inline">\epsilon\sim\mathcal N(0, I)</span></td>
+</tr>
+<tr class="even">
+<td><code>add_noise(clean_images, noise, timesteps)</code></td>
+<td><span class="math inline">x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon</span></td>
+</tr>
+<tr class="odd">
+<td><code>model(noisy_images, timesteps)</code></td>
+<td><span class="math inline">\epsilon_\theta(x_t, t)</span></td>
+</tr>
+<tr class="even">
+<td><code>F.mse_loss(noise_pred, noise)</code></td>
+<td><span class="math inline">\lVert\epsilon - \epsilon_\theta(x_t, t)\rVert^2</span>, averaged</td>
+</tr>
+<tr class="odd">
+<td><code>backward</code>, <code>optimizer.step()</code></td>
+<td>4. one gradient step</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The loss.</strong> <code>F.mse_loss</code> averages the squared error over all <span class="math inline">64\times3{,}072</span> numbers in the batch. So it is the simplified loss <span class="math inline">L^{\text{simple}}</span> of <a href="#sec-w10-eps" class="quarto-xref"><span>Predicting the noise</span></a> averaged over the batch and divided by <span class="math inline">d = 3{,}072</span>, an error <strong>per pixel</strong>. A network that always guessed <span class="math inline">\epsilon_\theta = 0</span> would score <span class="math inline">\mathbb E[\epsilon^2] = 1</span>; the loss curve (Figure 7) starts just above 1, as an untrained network should.</p>
+<p><strong>A different schedule for training.</strong> The first line replaces the scheduler with the <strong>cosine schedule</strong> of Nichol and Dhariwal (2021), one of the “fancier schedules” mentioned in <a href="#sec-w10-design" class="quarto-xref"><span>Design choices</span></a>. Instead of choosing <span class="math inline">\beta_t</span>, it chooses <span class="math inline">\bar\alpha_t</span> directly as a squared cosine curve, <span class="math inline">\bar\alpha_t\propto\cos^2\Big(\dfrac{t/T + 0.008}{1.008}\cdot\dfrac\pi2\Big)</span>, and sets <span class="math inline">\beta_t = 1 - \bar\alpha_t/\bar\alpha_{t-1}</span>, capped at <span class="math inline">0.999</span>. The image fades much more evenly:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Diffusers step</th>
+<th><span class="math inline">0</span></th>
+<th><span class="math inline">142</span></th>
+<th><span class="math inline">285</span></th>
+<th><span class="math inline">428</span></th>
+<th><span class="math inline">570</span></th>
+<th><span class="math inline">713</span></th>
+<th><span class="math inline">856</span></th>
+<th><span class="math inline">999</span></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>image weight, linear schedule</td>
+<td><span class="math inline">1.00</span></td>
+<td><span class="math inline">0.90</span></td>
+<td><span class="math inline">0.66</span></td>
+<td><span class="math inline">0.39</span></td>
+<td><span class="math inline">0.19</span></td>
+<td><span class="math inline">0.08</span></td>
+<td><span class="math inline">0.02</span></td>
+<td><span class="math inline">0.006</span></td>
+</tr>
+<tr class="even">
+<td>image weight, cosine schedule</td>
+<td><span class="math inline">1.00</span></td>
+<td><span class="math inline">0.97</span></td>
+<td><span class="math inline">0.90</span></td>
+<td><span class="math inline">0.78</span></td>
+<td><span class="math inline">0.62</span></td>
+<td><span class="math inline">0.43</span></td>
+<td><span class="math inline">0.22</span></td>
+<td><span class="math inline">0.00</span></td>
+</tr>
+</tbody>
+</table>
+<p>Under the linear schedule, half the image’s variance is gone by step 258 and the last few hundred steps are essentially pure noise; under the cosine schedule the halfway point is near step 495. For small images, where a little noise already hides the content (Figure 6), this spreads the network’s training effort more usefully across the steps. Figures 5 and 6 used the linear schedule; the trained model and the sampler below use the cosine one.</p>
+<p><strong>The optimizer.</strong> AdamW is the Adam optimizer (a variant of stochastic gradient descent with a step size adapted to each parameter) with <strong>weight decay</strong>, a small pull of every weight toward zero, applied separately from the gradient. The base step size is <span class="math inline">4\times10^{-4}</span>.</p>
+<p><strong>A quirk: <code>loss.backward(loss)</code>.</strong> The usual call is <code>loss.backward()</code>. The argument of <code>backward</code> is a number that multiplies the gradient, so passing <code>loss</code> itself multiplies each step’s gradient by the current loss value, about <span class="math inline">0.07</span> to <span class="math inline">1</span> here. Adam rescales each parameter’s step by a running estimate of its gradient’s size, so a multiplier that changes slowly largely cancels, and training still works. The effect is mainly that batches with larger loss get relatively larger steps. Writing <code>loss.backward()</code> gives the plain gradient of the loss.</p>
+<p><strong>The numbers.</strong> 1,000 images in batches of 64 give 16 batches per epoch (15 full ones and one of 40), so 30 epochs are 480 gradient steps, the horizontal axis of Figure 7. Every 5 epochs the cell prints the average loss over the last epoch’s 16 batches:</p>
+<pre><code>Epoch:5, loss: 0.1431522686034441
+Epoch:10, loss: 0.11015346832573414
+Epoch:15, loss: 0.09554987028241158
+Epoch:20, loss: 0.08297585602849722
+Epoch:25, loss: 0.07854658528231084
+Epoch:30, loss: 0.07450381154194474</code></pre>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="figures/week10/training-loss.png" class="img-fluid figure-img" alt="Two line plots against step number, 0 to 480. Left: the loss falls sharply from about 1.07 to about 0.2 within about 20 steps, then declines slowly and noisily to about 0.07. Right: the log of the loss falls from about 0 to about minus 1.6 quickly, then drifts down noisily to about minus 2.6."></p>
+<figcaption><strong>Figure 7.</strong> The training loss at each of the 480 gradient steps (left), and its natural logarithm (right). The loss drops from about 1.07 to below 0.2 within the first few dozen steps, then keeps falling slowly to about 0.07.</figcaption>
+</figure>
+</div>
+<p>A final loss of <span class="math inline">0.0745</span> means the noise guess is off by a squared error of about 7% of the noise’s own variance, per pixel. That is an average over steps of very different difficulty. At a large step, <span class="math inline">x_t</span> is almost pure noise, so “the noise in <span class="math inline">x_t</span>” is nearly <span class="math inline">x_t</span> itself and easy to name. At a small step, the noise is a faint speckle on top of a detailed image, and separating the two is hard. The curve is jagged because each point is one batch with its own random steps and noise. The notebook warns that training takes nearly 10 minutes on a GPU.</p>
+</section>
+<section id="sec-w10-code-sample" class="level3">
+<h3 class="anchored" data-anchor-id="sec-w10-code-sample">Generating images</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>sample <span class="op">=</span> torch.randn(<span class="dv">8</span>, <span class="dv">3</span>, <span class="dv">32</span>, <span class="dv">32</span>).to(device)</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>all_samples <span class="op">=</span> torch.randn(<span class="dv">8</span>, <span class="dv">8</span>, <span class="dv">3</span>, <span class="dv">32</span>, <span class="dv">32</span>).to(device)</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>time_idx <span class="op">=</span> <span class="bu">set</span>([<span class="dv">0</span>, <span class="dv">100</span>, <span class="dv">200</span>, <span class="dv">350</span>, <span class="dv">500</span>, <span class="dv">650</span>, <span class="dv">800</span>, <span class="dv">999</span>])</span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>j <span class="op">=</span> <span class="dv">0</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> i, t <span class="kw">in</span> <span class="bu">enumerate</span>(noise_scheduler.timesteps):</span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">with</span> torch.no_grad():</span>
+<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a>        residual <span class="op">=</span> model(sample, t).sample</span>
+<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a>    sample <span class="op">=</span> noise_scheduler.step(residual, t, sample).prev_sample</span>
+<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> i <span class="kw">in</span> time_idx:</span>
+<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a>        all_samples[j, :] <span class="op">=</span> sample.clone()</span>
+<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a>        j <span class="op">+=</span> <span class="dv">1</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>This is the lecture’s sampling algorithm:</p>
+<ul>
+<li><strong><code>sample = torch.randn(8, 3, 32, 32)</code></strong>: start eight chains at <span class="math inline">x_T\sim\mathcal N(0, I)</span>.</li>
+<li><strong><code>noise_scheduler.timesteps</code></strong> runs <span class="math inline">999, 998, \dots, 0</span>, from most to least noisy; <code>i</code> counts the iterations <span class="math inline">0, 1, \dots, 999</span>.</li>
+<li><strong><code>residual = model(sample, t).sample</code></strong>: the noise guess <span class="math inline">\epsilon_\theta(x_t, t)</span>. <code>torch.no_grad()</code> skips gradient bookkeeping, since nothing is trained here.</li>
+<li><strong><code>noise_scheduler.step(...).prev_sample</code></strong>: one reverse step, from <span class="math inline">x_t</span> to <span class="math inline">x_{t-1}</span>.</li>
+<li><strong>The snapshot lines</strong> save a copy of all eight images after iterations <span class="math inline">0, 100, 200, 350, 500, 650, 800</span> and <span class="math inline">999</span> (these are values of <code>i</code>, not step numbers). <code>all_samples</code> starts as random numbers, but all eight of its slots are overwritten.</li>
+</ul>
+<p><strong>What <code>step</code> computes.</strong> Reading the Diffusers source, one call does four things for the default settings:</p>
+<ol type="1">
+<li><strong>Estimate the clean image</strong> from the noise guess, by solving the one-jump formula for <span class="math inline">x_0</span> as in <a href="#sec-w10-eps" class="quarto-xref"><span>Predicting the noise</span></a>: <span class="math display">\hat x_0 = \frac{x_t - \sqrt{1-\bar\alpha_t}\,\epsilon_\theta(x_t, t)}{\sqrt{\bar\alpha_t}}.</span></li>
+<li><strong>Clip</strong> <span class="math inline">\hat x_0</span> to <span class="math inline">[-1, 1]</span>, the range of the training images. This is not part of the lecture’s algorithm.</li>
+<li><strong>Compute the mean</strong> as the posterior mean <span class="math inline">\tilde\mu(x_t, \hat x_0)</span> of <a href="#sec-w10-posterior" class="quarto-xref"><span>The reverse step given the clean image</span></a>, with <span class="math inline">\hat x_0</span> in place of the unknown <span class="math inline">x_0</span>: <span class="math display">\text{mean} = \frac{\sqrt{\alpha_t}\,(1-\bar\alpha_{t-1})}{1-\bar\alpha_t}\,x_t + \frac{\sqrt{\bar\alpha_{t-1}}\,\beta_t}{1-\bar\alpha_t}\,\hat x_0.</span></li>
+<li><strong>Add fresh noise</strong> <span class="math inline">\sigma_tz</span> with <span class="math inline">\sigma_t^2 = \tilde\beta_t</span>, except at the last step (Diffusers’ step 0, the lecture’s <span class="math inline">t = 1</span>), where nothing is added.</li>
+</ol>
+<p>Without the clipping in step 2, steps 1 and 3 together give exactly the lecture’s <span class="math inline">\mu_\theta(x_t, t)</span>: substituting <span class="math inline">\hat x_0</span> into <span class="math inline">\tilde\mu</span> is the algebra of <a href="#sec-w10-eps" class="quarto-xref"><span>Predicting the noise</span></a> run in reverse. So the sampler differs from the slide’s algorithm in two details only. It clips the clean-image estimate, which keeps early, very noisy steps from producing out-of-range estimates. And it uses the reverse variance <span class="math inline">\sigma_t^2 = \tilde\beta_t</span> (Diffusers calls this <code>fixed_small</code>) instead of the lecture’s <span class="math inline">\sigma_t^2 = \beta_t</span>. Ho et al.&nbsp;(2020) report that these two choices of <span class="math inline">\sigma_t^2</span> give similar results; at most steps <span class="math inline">\tilde\beta_t</span> and <span class="math inline">\beta_t</span> are nearly equal anyway.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="figures/week10/generated-samples.png" class="img-fluid figure-img" alt="A row of eight small, blurry images. Each shows a symmetric winged shape on a light background, in browns, blues, whites, reds and yellows. They look like butterflies but with smeared, blotchy wing patterns."></p>
+<figcaption><strong>Figure 8.</strong> Eight butterflies generated from pure noise by the trained model.</figcaption>
+</figure>
+</div>
+<p>The results have the overall structure of the training images: a symmetric pair of wings on a pale background, in plausible colours. The details are blotchy. That is expected from a small network trained for 480 steps on 1,000 images; none of the eight is a copy of a training image.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>show_images(all_samples[:, <span class="dv">3</span>])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="figures/week10/sampling-trajectory.png" class="img-fluid figure-img" alt="A row of eight images of the same sample. The first four are multicoloured static. The fifth shows a faint dark shape, the sixth a recognizable butterfly outline in noise, the seventh a clearer butterfly with little noise, and the last a clean brown and white butterfly."></p>
+<figcaption><strong>Figure 9.</strong> One chain (the fourth of the eight) at the eight saved snapshots, after iterations <span class="math inline">0, 100, 200, 350, 500, 650, 800, 999</span> from left to right. The image emerges from the noise in the second half of the chain.</figcaption>
+</figure>
+</div>
+<p><code>all_samples[:, 3]</code> takes the fourth image from every snapshot, so the row shows one chain walking backward from noise. Under the cosine schedule, the image weights of the eight snapshots are about <span class="math inline">0.00, 0.16, 0.31, 0.52, 0.70, 0.85, 0.95</span> and <span class="math inline">1</span>. The first four panels still look like static, as in Figure 6, and the butterfly appears over the last few hundred steps. Generating these eight images took 1,000 network calls, one per step, while each training update took one call: the cost asymmetry of <a href="#sec-w10-sample" class="quarto-xref"><span>Generating samples</span></a>.</p>
+<p><strong>Running the notebook today.</strong> The first cell installs the libraries with <code>%pip install -qq -U diffusers datasets</code>. Two warnings in the outputs are harmless. One says no <code>HF_TOKEN</code> secret is set; the data set is public, so no login is needed. The other says that reading <code>num_train_timesteps</code> directly from the scheduler is deprecated, and <code>noise_scheduler.config.num_train_timesteps</code> is the current spelling. A GPU is needed to train in reasonable time.</p>
+<div class="clarification callout callout-style-default callout-tip callout-titled" title="Recap: The diffusion notebook">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-30-contents" aria-controls="callout-30" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Recap: The diffusion notebook
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-30" class="callout-30-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>What the symbols and variables stand for:</p>
+<ul>
+<li><code>clean_images</code>, <code>xb</code>: training images <span class="math inline">x_0</span>, with pixel values in <span class="math inline">[-1, 1]</span>.</li>
+<li><code>noise</code>: the true noise <span class="math inline">\epsilon\sim\mathcal N(0, I)</span>. <code>noise_pred</code>, <code>residual</code>: the network’s guess <span class="math inline">\epsilon_\theta(x_t, t)</span>.</li>
+<li><code>timesteps</code>, <code>t</code>: Diffusers’ step <span class="math inline">k\in\{0,\dots,999\}</span>, the lecture’s <span class="math inline">t = k + 1</span>.</li>
+<li><code>alphas_cumprod[k]</code>: <span class="math inline">\bar\alpha_{k+1}</span>.</li>
+<li><code>model</code>: the U-Net <span class="math inline">\epsilon_\theta</span>. <code>noise_scheduler</code>: the schedule, <code>add_noise</code>, and <code>step</code>.</li>
+</ul>
+<p>Taking the code’s formulas apart:</p>
+<ul>
+<li><code>add_noise(x0, noise, t)</code>: <span class="math inline">\sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon</span>, the one-jump formula.</li>
+<li><code>F.mse_loss(noise_pred, noise)</code>: the squared noise error averaged over images and pixels, <span class="math inline">L^{\text{simple}}</span> per pixel.</li>
+<li><code>step</code>: estimate <span class="math inline">\hat x_0</span> from the noise guess, clip it to <span class="math inline">[-1, 1]</span>, form the posterior mean <span class="math inline">\tilde\mu(x_t, \hat x_0)</span>, and add noise of variance <span class="math inline">\tilde\beta_t</span> unless it is the last step.</li>
+</ul>
+<p>A teaching example with invented numbers: one pixel at a step with <span class="math inline">\bar\alpha_t = 0.25</span>, so the weights are <span class="math inline">\sqrt{\bar\alpha_t} = 0.5</span> and <span class="math inline">\sqrt{1-\bar\alpha_t} = \sqrt{0.75}\approx0.866</span>.</p>
+<ul>
+<li><strong>Noising.</strong> Take <span class="math inline">x_0 = 0.4</span> and draw <span class="math inline">\epsilon = -1</span>. Then <span class="math inline">x_t = 0.5\cdot0.4 + 0.866\cdot(-1) = 0.2 - 0.866 = -0.666</span>.</li>
+<li><strong>Loss.</strong> If the network guesses <span class="math inline">\epsilon_\theta = -0.8</span>, this pixel contributes <span class="math inline">(-0.8 - (-1))^2 = 0.04</span> to the average.</li>
+<li><strong>Clean-image estimate.</strong> <span class="math inline">\hat x_0 = (-0.666 - 0.866\cdot(-0.8))/0.5 = (-0.666 + 0.693)/0.5\approx0.054</span>. The true value was <span class="math inline">0.4</span>: at this noise level a small error in the noise guess becomes a larger error in <span class="math inline">\hat x_0</span>, because we divide by <span class="math inline">\sqrt{\bar\alpha_t} = 0.5</span>.</li>
+<li><strong>Clipping.</strong> If instead the network guessed <span class="math inline">\epsilon_\theta = 0.5</span>, then <span class="math inline">\hat x_0 = (-0.666 - 0.433)/0.5\approx-2.20</span>, outside <span class="math inline">[-1, 1]</span>, and <code>step</code> would clip it to <span class="math inline">-1</span> before forming the mean.</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="section-takeaways callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Key takeaways.</strong></p>
+<ul>
+<li>Each line of the training loop is a line of the lecture’s training algorithm: noise a batch of real images to random steps in one jump, ask the U-Net to name the noise, and minimize the mean squared error.</li>
+<li>The sampler is the lecture’s reverse chain written through the clean-image estimate: estimate <span class="math inline">x_0</span> from the noise guess, take the posterior mean toward it, add a little fresh noise, and repeat 1,000 times.</li>
+<li>The practical details live in the library: the steps are numbered from 0, the cosine schedule replaces the linear one, the clean-image estimate is clipped, and the reverse variance is <span class="math inline">\tilde\beta_t</span>.</li>
+</ul>
+</div>
+</div>
+</section>
+</section>
 <section id="sec-summary10" class="level2">
 <h2 class="anchored" data-anchor-id="sec-summary10">Summary</h2>
 <div class="callout callout-style-default callout-note callout-titled">
@@ -2430,8 +2821,8 @@ Note
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../glossary.html" class="pagination-link" aria-label="Glossary">
-        <span class="nav-page-text"><span class="chapter-title">Glossary</span></span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../lectures/exam-prep.html" class="pagination-link" aria-label="Exam prep: CSC2506 practice set">
+        <span class="nav-page-text"><span class="chapter-title">Exam prep: CSC2506 practice set</span></span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>

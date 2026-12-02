@@ -792,6 +792,236 @@ so $q_1(1) = e^{2m_2}/(1+e^{2m_2})$, which is the logistic function $\sigma(2m_2
 Compare with the exact MRF. Its four configurations have unnormalized probabilities $1,1,1,e^2$, so the exact marginal is $p(x_1=1) = (1+e^2)/(3+e^2)\approx0.807$. The mean-field marginal ($0.844$) is more confident than the truth. The factorized $q$ also misplaces the joint: $q(0,0) = (1-0.844)^2\approx0.024$, while the exact $p(0,0) = 1/(3+e^2)\approx0.096$. This is the I-projection's tendency from @sec-projections, under-covering the less probable configurations, showing up in a discrete model.
 :::
 
+## Code walk-through: the KL divergence notebook {#sec-w6-code}
+
+The tutorial demonstrates the two directions of the KL divergence with the notebook `CSC412_Fall_2026_KL_divergence_tutorial.ipynb`, written in [PyTorch](https://en.wikipedia.org/wiki/PyTorch). Its prose and derivations are already in this chapter (@sec-kl, @sec-projections, @sec-proj-tutorial and @sec-elbo). This part goes through its code cell by cell and connects each line to those equations. The excerpts below trim plotting lines and comments; otherwise they match the notebook.
+
+**One notational trap before we start.** PyTorch's `Normal(loc, scale)` takes the **standard deviation** as its second argument, and the notebook's plot labels follow the code: the label "$q: N(3, 1.2)$" means a Gaussian with mean 3 and standard deviation 1.2. These notes write the variance, so the same distribution is $\mathcal N(3,\ 1.2^2)$ here.
+
+### Building the target distribution {#sec-w6-code-target}
+
+```python
+import torch
+from torch.distributions import Normal, MixtureSameFamily, Categorical
+
+mix = Categorical(torch.Tensor([0.32, 0.68]))
+comp = Normal(torch.Tensor([-0.2, 3]), torch.Tensor([0.8, 1.1]))
+p = MixtureSameFamily(mix, comp)
+p_pdf = p.sample((50000,)).numpy()
+sns.kdeplot(p_pdf, ...)
+```
+
+The three objects build a mixture of two Gaussians, the same kind of distribution as @sec-proj-tutorial:
+
+- **`Categorical([0.32, 0.68])`** is the distribution that picks a component: component 1 with probability 0.32, component 2 with probability 0.68. These are the mixing weights.
+- **`Normal([-0.2, 3], [0.8, 1.1])`** holds the two components at once, one per entry of the vectors: $\mathcal N(-0.2,\ 0.8^2)$ and $\mathcal N(3,\ 1.1^2)$.
+- **`MixtureSameFamily(mix, comp)`** combines them into $p(x) = 0.32\,\mathcal N(x;\,-0.2,\ 0.8^2) + 0.68\,\mathcal N(x;\,3,\ 1.1^2)$. It has the two methods the rest of the notebook needs: `p.sample(...)` draws values, and `p.log_prob(x)` evaluates $\log p(x)$.
+
+`p.sample((50000,))` draws 50,000 values from $p$, and `.numpy()` converts them from a PyTorch tensor to a NumPy array for plotting. The notebook never plots the density formula itself. It plots a smoothed histogram of the samples:
+
+::: {.definition-block}
+**Definition.** A **[kernel density estimate](https://en.wikipedia.org/wiki/Kernel_density_estimation)** (KDE) of a density from samples $x_1,\dots,x_S$ places a small smooth bump (here a narrow Gaussian) on each sample and averages the bumps. With many samples it closely follows the density they came from.
+:::
+
+`sns.kdeplot` (from the plotting library seaborn) draws this estimate. Every curve in the notebook's figures is therefore a KDE of 50,000 samples, not an exact density curve, which is why the curves look very slightly uneven. (The "kernel" here is the bump, unrelated to the MRF potentials of this chapter.)
+
+**Two targets.** This first target has its small mode at $-0.2$, close to the large one, and its modes overlap. Later in the notebook (@sec-w6-code-two), `p` is redefined as the target of @sec-proj-tutorial, $0.3\,\mathcal N(-2,\ 0.8^2) + 0.7\,\mathcal N(3,\ 1.1^2)$, whose modes are well separated. The notebook's prose describes the second target throughout, so when it says "a mode near $-2$", it is describing the second target.
+
+### Estimating the KL divergence by sampling {#sec-w6-code-kl}
+
+```python
+def kl_div(p, q):
+    p_sample = p.sample((50000,))
+    log_p = p.log_prob(p_sample)
+    log_q = q.log_prob(p_sample)
+    return torch.mean(log_p - log_q)
+```
+
+The KL divergence is an expectation, $\mathrm{KL}(p\,\|\,q) = \mathbb E_{x\sim p}\big[\log p(x) - \log q(x)\big]$, and `kl_div` estimates it by averaging over samples (simple Monte Carlo, @sec-simplemc in Week 4):
+
+$$\mathrm{KL}(p\,\|\,q) \approx \frac1S\sum_{s=1}^S\big[\log p(x_s) - \log q(x_s)\big],\qquad x_s\sim p,\quad S = 50{,}000.$$
+
+Line by line: draw $S$ samples from the **first** argument, evaluate both log densities at those samples, and average the differences. So `kl_div(p, q)` estimates $\mathrm{KL}(p\,\|\,q)$ and `kl_div(q, p)` estimates $\mathrm{KL}(q\,\|\,p)$; the argument order is the order inside the KL. Watch the plot titles, which print the two directions in different orders in different cells.
+
+Two things the function quietly needs:
+
+- **Samples from the first argument.** For the forward KL that means samples from the target $p$. Here $p$ is a mixture we built ourselves, so sampling it is easy. In variational inference the target is a posterior $p(z\mid x)$ that we cannot sample, which is exactly why VI avoids the forward KL (@sec-why-iproj).
+- **Log densities of both.** `log_prob` must give the normalized $\log p$. For a posterior this would need $\log p(x)$, the other quantity VI cannot compute; @sec-elbo showed how the ELBO avoids it.
+
+Because the estimate is an average of random draws, rerunning the notebook changes the printed values slightly, usually in the second or third decimal place. Individual terms $\log p(x_s) - \log q(x_s)$ can be negative; only their expectation is guaranteed nonnegative.
+
+### Three hand-picked Gaussians {#sec-w6-code-candidates}
+
+```python
+mu = 3
+std = 1.2
+q = Normal(mu, std)
+q_pdf = q.sample((50000,)).numpy()
+plt.title(f"KL(p||q): {format(kl_div(p, q), '.3f')}, and KL(q||p): {format(kl_div(q, p), '.3f')}")
+```
+
+The next three cells repeat this with three choices of $q$, each a single Gaussian, against the first (overlapping) target. The titles print both directions:
+
+| $q$ | $\mathrm{KL}(p\Vert q)$ (forward) | $\mathrm{KL}(q\Vert p)$ (reverse) |
+|---|---|---|
+| $\mathcal N(3,\ 1.2^2)$, on the large mode | $0.667$ | $0.274$ |
+| $\mathcal N(-2.5,\ 1.2^2)$, far to the left | $7.290$ | $5.468$ |
+| $\mathcal N(1,\ 1.6^2)$, broad and centred | $0.284$ | $0.276$ |
+
+![**Figure 4.** The notebook's first candidate, $q = \mathcal N(3,\ 1.2^2)$ (blue), against the overlapping target $p = 0.32\,\mathcal N(-0.2,\ 0.8^2) + 0.68\,\mathcal N(3,\ 1.1^2)$ (orange). Both curves are KDEs of 50,000 samples. Title: forward KL $0.667$, reverse KL $0.274$.](figures/week06/kl-candidate-on-big-mode.png){fig-alt="Two density curves on the interval from minus 4 to 8. The orange target has a small peak near 0 and a larger peak near 3. The blue Gaussian is a single peak at 3, taller than the target's peak, with almost no mass near 0."}
+
+![**Figure 5.** The second candidate, $q = \mathcal N(-2.5,\ 1.2^2)$, sits almost entirely to the left of the target. Title: forward KL $7.290$, reverse KL $5.468$.](figures/week06/kl-candidate-far.png){fig-alt="The blue Gaussian peaks near minus 2.5. The orange two-peaked target sits mostly to its right, with peaks near 0 and 3, overlapping the blue curve only slightly between minus 1 and 1."}
+
+![**Figure 6.** The third candidate, $q = \mathcal N(1,\ 1.6^2)$, is broad and centred between the two modes. Title: forward KL $0.284$, reverse KL $0.276$.](figures/week06/kl-candidate-broad.png){fig-alt="The blue Gaussian is a single wide peak centred at 1, spanning both peaks of the orange target, which sit near 0 and 3."}
+
+How to read the table, using @sec-projections:
+
+- **On the large mode** (Figure 4), the reverse KL is small: wherever $q$ puts mass, $p$ has mass too. The forward KL is more than twice as large, because $p$ has 32% of its mass near $-0.2$ where $q$ is thin, and the forward KL averages $\log(p/q)$ over exactly those points.
+- **Far away** (Figure 5), both directions are large. Each distribution puts most of its mass where the other is nearly zero.
+- **Broad** (Figure 6), both directions are small. Because this target's modes overlap, one wide Gaussian can cover both without putting much mass anywhere $p$ is empty. Its reverse KL ($0.276$) and the large-mode fit's ($0.274$) are equal to within the Monte Carlo noise.
+
+This last row is why the notebook switches targets. With overlapping modes, the reverse KL cannot tell "sit on one mode" from "cover both". Separating the modes makes the difference between the two directions much sharper.
+
+### A target with separated modes {#sec-w6-code-two}
+
+```python
+mix = Categorical(torch.Tensor([0.3, 0.7]))
+comp = Normal(torch.Tensor([-2, 3]), torch.Tensor([0.8, 1.1]))
+p = MixtureSameFamily(mix, comp)
+
+q1 = Normal(3, 1.1)
+q2 = Normal(1.5, 2.)
+f, axs = plt.subplots(1, 2, figsize=(20, 6))
+axs[0].set_title("KL(q||p)= %.3f  KL(p||q)= %.3f" % (kl_div(q1, p), kl_div(p, q1)))
+```
+
+`p` is now the target of @sec-proj-tutorial, and every later cell uses this one. The notebook tries two guesses, drawn side by side (`plt.subplots(1, 2)` makes one figure with two panels, `axs[0]` and `axs[1]`). Note that these titles print the **reverse** KL first.
+
+- $q_1 = \mathcal N(3,\ 1.1^2)$ is exactly the large component: reverse KL $0.348$, forward KL $2.524$.
+- $q_2 = \mathcal N(1.5,\ 2^2)$ is broad and centred: reverse KL $0.494$, forward KL $0.373$.
+
+![**Figure 7.** Left: $q_1 = \mathcal N(3,\ 1.1^2)$, the large component itself. Right: $q_2 = \mathcal N(1.5,\ 2^2)$. The target $p = 0.3\,\mathcal N(-2,\ 0.8^2) + 0.7\,\mathcal N(3,\ 1.1^2)$ is in orange in both.](figures/week06/kl-two-guesses.png){fig-alt="Two panels. In each, the orange target has a small peak near minus 2 and a larger peak near 3, with a near-zero valley between. Left panel: a blue Gaussian sitting exactly on the larger peak, titled KL of q to p 0.348, KL of p to q 2.524. Right panel: a wide blue Gaussian centred at 1.5 covering both peaks, titled KL of q to p 0.494, KL of p to q 0.373."}
+
+Now each guess wins one direction. The guess on one mode has the smaller reverse KL and the broad guess has the smaller forward KL, which is the I-projection and M-projection behaviour of @sec-projections in miniature. The next two cells stop guessing and optimize each direction.
+
+### Fitting the I-projection by gradient descent {#sec-w6-code-iproj}
+
+```python
+mean_param = torch.tensor(0., requires_grad=True)
+log_std_param = torch.tensor(0., requires_grad=True)
+
+standard_normal = Normal(0., 1.)
+def loss_fn(mean, log_std):
+    samples = standard_normal.sample((10000,))
+    samples = samples * torch.exp(log_std) + mean
+    q = Normal(mean, torch.exp(log_std))
+    reverse_kl = (q.log_prob(samples) - p.log_prob(samples)).mean()
+    return reverse_kl
+
+optimizer = torch.optim.Adam([mean_param, log_std_param], lr=1e-1)
+for i in range(1000):
+    optimizer.zero_grad()
+    loss = loss_fn(mean_param, log_std_param)
+    loss.backward()
+    optimizer.step()
+```
+
+This cell computes $\arg\min_q\mathrm{KL}(q\,\|\,p)$ over Gaussians $q = \mathcal N(\mu, \sigma^2)$, the I-projection of @sec-projections, which @sec-proj-tutorial said has no closed form here.
+
+**The parameters.** `mean_param` is $\mu$ and `log_std_param` is $\log\sigma$, both starting at 0, so the search starts at $q = \mathcal N(0, 1)$. `requires_grad=True` tells PyTorch to track how the loss depends on them, so that `loss.backward()` can compute the gradient. The code optimizes $\log\sigma$ rather than $\sigma$ because any real number is a valid $\log\sigma$, while $\sigma = e^{\log\sigma}$ is then automatically positive. (Week 7's VAE uses the same device, @sec-w7-vae-specifics.)
+
+**The loss, line by line:**
+
+| Code | Math |
+|---|---|
+| `standard_normal.sample((10000,))` | $\epsilon_1,\dots,\epsilon_S\sim\mathcal N(0,1)$, with $S = 10{,}000$ |
+| `samples * torch.exp(log_std) + mean` | $z_s = \mu + \sigma\epsilon_s$, so $z_s\sim q$ |
+| `q.log_prob(samples) - p.log_prob(samples)` | $\log q(z_s) - \log p(z_s)$ |
+| `.mean()` | $\frac1S\sum_s\big[\log q(z_s) - \log p(z_s)\big]\approx\mathrm{KL}(q\,\|\,p)$ |
+
+This is `kl_div(q, p)` with one change in how the samples are made. Instead of asking $q$ for samples, the code draws standard Gaussian noise and transforms it, $z = \mu + \sigma\epsilon$. Since a shifted and scaled standard Gaussian is Gaussian with mean $\mu$ and standard deviation $\sigma$, the samples come from $q$ either way. The difference is for the gradient. Written this way, each sample is a differentiable function of $\mu$ and $\log\sigma$, so `loss.backward()` can carry the gradient through the samples themselves. PyTorch's `q.sample()` returns samples with no gradient attached, and the optimizer would never see how moving $\mu$ moves the samples. This is the **reparameterization trick**, which Week 7 develops properly (@sec-w7-reparam).
+
+**The optimizer.** `torch.optim.Adam` is a variant of [stochastic gradient descent](https://en.wikipedia.org/wiki/Stochastic_gradient_descent) that adapts the step size for each parameter, with base step size `lr=0.1`. Each of the 1000 iterations clears the old gradient (`zero_grad`), computes the loss on 10,000 fresh noise draws, computes its gradient (`backward`), and takes one step (`step`). Because the noise is fresh every iteration, each gradient is a random estimate of the true gradient, which is what "stochastic" means here.
+
+```python
+mu = mean_param
+std = torch.exp(log_std_param)
+q = Normal(mu, std)
+plt.title(f"I-projection: KL(q||p): {format(kl_div(q, p), '.3f')}, and KL(p||q): {format(kl_div(p, q), '.3f')}")
+```
+
+![**Figure 8.** The fitted I-projection, $q = \mathcal N(2.96,\ 1.16^2)$ (blue), against the separated target (orange). Title: reverse KL $0.344$, forward KL $2.220$.](figures/week06/i-projection-fit.png){fig-alt="The blue Gaussian sits on the larger orange peak near 3 and is slightly taller than it. The smaller orange peak near minus 2 has no blue mass under it."}
+
+The result is $\mathcal N(2.96,\ 1.16^2)$: essentially the large component $\mathcal N(3,\ 1.1^2)$, ignoring the small mode entirely. Its reverse KL, $0.344$, is a little below the $0.348$ of the hand-picked guess $q_1$, as it should be for the minimizer. Its forward KL is large, $2.220$, for the same reason as Figure 4. These match the values in @sec-proj-tutorial ($\mathcal N(2.95,\ 1.17^2)$, reverse KL $0.345$, forward KL $2.13$ by numerical integration) up to Monte Carlo noise in both the optimization and the printed estimates.
+
+The start matters. The search began at $\mathcal N(0, 1)$, between the modes but nearer the large one, and slid onto it. @sec-proj-tutorial notes that a start near the small mode settles on the worse local minimum $\mathcal N(-1.92,\ 0.89^2)$ instead.
+
+### Fitting the M-projection {#sec-w6-code-mproj}
+
+```python
+mean_param = torch.tensor(0., requires_grad=True)
+log_std_param = torch.tensor(0., requires_grad=True)
+
+samples = p.sample((10000,))
+def loss_fn(mean, log_std):
+    q = Normal(mean, torch.exp(log_std))
+    forward_kl = (p.log_prob(samples) - q.log_prob(samples)).mean()
+    return forward_kl
+```
+
+The training loop is identical to the previous cell. Three differences in the loss:
+
+- **The samples come from $p$, not $q$**, because the forward KL is an expectation over $p$: $\mathrm{KL}(p\,\|\,q)\approx\frac1S\sum_s\big[\log p(x_s) - \log q(x_s)\big]$ with $x_s\sim p$.
+- **They are drawn once**, outside `loss_fn`, and reused at every iteration. The 10,000 samples are a fixed data set.
+- **No reparameterization is needed.** The sampling distribution $p$ does not depend on $\mu$ or $\sigma$, so the gradient can be taken inside the average directly. The difficulty the reparameterization trick solves only arises when the distribution being averaged over depends on the parameters (@sec-w7-grad in Week 7).
+
+**This is maximum likelihood.** The term $\log p(x_s)$ does not involve $\mu$ or $\sigma$, so its gradient is zero. Minimizing the loss is the same as maximizing $\frac1S\sum_s\log q(x_s)$, the average log-likelihood of the samples under a Gaussian $q$. The answer is the Gaussian maximum likelihood estimate: the sample mean and the sample standard deviation of the 10,000 draws. These approximate the exact mean and standard deviation of $p$, which @sec-proj-tutorial computed in closed form as $1.5$ and $2.51$. So the M-projection is "fit a Gaussian to samples from $p$", and that is why it matches moments.
+
+![**Figure 9.** The fitted M-projection, $q = \mathcal N(1.50,\ 2.51^2)$ (blue), against the separated target (orange). Title: reverse KL $0.535$, forward KL $0.319$.](figures/week06/m-projection-fit.png){fig-alt="The blue Gaussian is a wide peak centred at 1.5, spanning from about minus 5 to 8 and covering both orange peaks, with its highest point in the valley between them."}
+
+The fit is $\mathcal N(1.50,\ 2.51^2)$, exactly the closed-form answer to two decimals, with forward KL $0.319$, lower than the broad guess $q_2$'s $0.373$. Its reverse KL, $0.535$, is the worst of the four fits, because it puts mass in the valley around 0 where $p$ is nearly empty. Compare @sec-proj-tutorial's integrated values, $0.528$ and $0.320$.
+
+The markdown cell after this one has a typo. It writes the objective as $\mathrm{KL}(q\,\|\,p)$ and then says "the expectation is over $p$". The cell is about the forward KL, $\mathrm{KL}(p\,\|\,q)$, whose expectation is indeed over $p$.
+
+**The catch for VI.** This cell worked only because we could sample from $p$. In variational inference the target is the posterior $p(z\mid x)$, which we cannot sample, so this recipe is unavailable. The I-projection's recipe needed samples from $q$ only, plus $\log p$ up to a constant, which is what the ELBO turns into a usable objective (@sec-elbo). The notebook ends with exactly that argument.
+
+::: {.callout-tip collapse="true" .clarification title="Recap: The KL divergence notebook"}
+What the symbols and variables stand for:
+
+- `p`: the target mixture. `q`: a single Gaussian approximation. In the code, `Normal(m, s)` has standard deviation `s`, so it is $\mathcal N(m,\ s^2)$.
+- `kl_div(a, b)`: a Monte Carlo estimate of $\mathrm{KL}(a\,\|\,b)$ from 50,000 samples of `a`.
+- `mean_param`, `log_std_param`: the variational parameters $\mu$ and $\log\sigma$.
+- `samples`: draws from $q$ (I-projection, made fresh as $\mu + \sigma\epsilon$) or from $p$ (M-projection, drawn once).
+- `reverse_kl`, `forward_kl`: the two objectives, each an average of a log ratio.
+
+Taking the code's formulas apart:
+
+- `torch.mean(log_p - log_q)`: average $\log p(x_s) - \log q(x_s)$ over samples from the first argument.
+- `samples * torch.exp(log_std) + mean`: $z = \mu + \sigma\epsilon$, so the samples move when the parameters move.
+- `(q.log_prob(samples) - p.log_prob(samples)).mean()`: reverse KL, averaged over $q$'s samples.
+- `(p.log_prob(samples) - q.log_prob(samples)).mean()`: forward KL, averaged over fixed samples from $p$. Only the $-\log q$ part depends on the parameters, so this is maximum likelihood.
+
+A teaching example of the Monte Carlo estimate, with invented numbers. Take $p = \mathcal N(0, 1)$ and $q = \mathcal N(1, 1)$, so the exact divergence is $\mathrm{KL}(p\,\|\,q) = \tfrac12(0-1)^2 = 0.5$.
+
+- For these two Gaussians, $\log p(x) - \log q(x) = -\tfrac{x^2}{2} + \tfrac{(x-1)^2}{2} = \tfrac12 - x$.
+- Suppose three samples from $p$ are $x = -0.5,\ 0.2,\ 1.1$. The terms are $1.0,\ 0.3,\ -0.6$.
+- The estimate is $(1.0 + 0.3 - 0.6)/3\approx0.233$. One term is negative, and three samples are far too few; with 50,000 the estimate would be close to $0.5$.
+
+A teaching example of the M-projection as maximum likelihood. Suppose the fixed samples from $p$ are $0,\ 2,\ 4$.
+
+- Sample mean: $\mu = (0 + 2 + 4)/3 = 2$.
+- Maximum likelihood standard deviation (divide by the number of samples): $\sigma = \sqrt{(4 + 0 + 4)/3}\approx1.633$.
+- So minimizing `forward_kl` on these three samples would return $q = \mathcal N(2,\ 1.633^2)$.
+:::
+
+::: {.callout-note .section-takeaways}
+**Key takeaways.**
+
+- Every KL value in the notebook is a sample average of a log ratio, with the samples drawn from the first argument. Which distribution we can sample from decides which direction we can estimate.
+- Minimizing the reverse KL needs samples from $q$ that move with $q$'s parameters, which the reparameterization $z = \mu + \sigma\epsilon$ provides. The result locks onto one mode.
+- Minimizing the forward KL with samples from $p$ is just maximum likelihood, which matches $p$'s mean and variance. It is easy here only because we can sample $p$, which a real posterior does not allow.
+:::
+
 ## Summary {#sec-summary6}
 
 ::: {.callout-note}
